@@ -25,6 +25,19 @@ const shot = async (p, n) => {
       document.getAnimations().map((a) => a.finished.catch(() => {})),
     );
   });
+  const outlined = await p.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        "button, .soft, .badge, .card, .result, .dialog, footer, .price, .signal, input, textarea",
+      ),
+    ]
+      .filter((el) => {
+        const style = getComputedStyle(el);
+        return style.borderWidth !== "0px" || style.backgroundImage !== "none";
+      })
+      .map((el) => el.className || el.tagName),
+  );
+  assert.deepEqual(outlined, [], n + " — рамка или градиент");
   await p.screenshot({ path: "output/" + n + ".png", fullPage: true });
   console.log(
     n,
@@ -91,6 +104,18 @@ try {
   await click(host, "Завершить");
   await tv.getByText("Итоги игры").waitFor();
   await shot(tv, "final");
+  const surface = (selector) =>
+    tv
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const { backgroundColor, borderRadius, boxShadow } =
+          getComputedStyle(el);
+        return { backgroundColor, borderRadius, boxShadow };
+      });
+  assert.deepEqual(await surface(".result"), await surface("nav .soft"));
+  await shot(host, "host-final");
+  await shot(a, "player-final");
   await click(host, "Играть ещё раз");
   await click(host, "Изменить или загрузить");
   await click(host, "Из текста");

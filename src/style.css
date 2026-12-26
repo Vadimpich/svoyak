@@ -8,7 +8,7 @@
     sans-serif;
   --gold: #ffda46;
   --muted: #c5bde6;
-  --edge: #ffffff26;
+  --surface: #352760;
   --heading: "Montserrat Variable", sans-serif;
   color-scheme: dark;
 }
@@ -219,19 +219,18 @@ header {
   padding: 0.6em 1.15em;
   border-radius: 1em;
 }
-.badge {
-  border: 1px solid var(--edge);
-  background: #ffffff0d;
-}
 .icon {
   padding: 0;
   width: 2.85em;
   flex-shrink: 0;
 }
 nav .soft,
-nav .icon {
-  border-radius: 100px;
-  background: #352760;
+nav .icon,
+.badge,
+.result,
+.host .row.card {
+  border-radius: 999px;
+  background: var(--surface);
 }
 .primary,
 .good,
@@ -412,7 +411,6 @@ nav .icon {
   overflow: hidden;
   background: white;
   flex: none;
-  box-shadow: 0 0.4em 1.5em #0d032d45;
 }
 .qr {
   width: 10.45em;
@@ -472,11 +470,7 @@ footer {
   align-items: center;
   gap: 2em;
   border-radius: 1.5em;
-  background: linear-gradient(100deg, #ffffff10, #ffffff08), #2016519e;
-  box-shadow:
-    inset 0 1px #ffffff0f,
-    0 1em 3em #12052b25;
-  border: 1px solid #ffffff24;
+  background: var(--surface);
   min-height: 5.95em;
   padding: 1.1em 1.65em;
 }
@@ -498,13 +492,12 @@ footer {
 .roster-head span {
   font-size: 0.77em;
   padding: 0.3em 0.66em;
-  background: #a897ff25;
+  background: #48377d;
   color: #d9d1ff;
   border-radius: 2em;
 }
 .waiting {
-  border-left: 1px solid #ffffff26;
-  padding: 0.53em 0 0.53em 2em;
+  padding: 0.53em 0;
   gap: 0.33em;
   color: var(--muted);
 }
@@ -581,13 +574,10 @@ footer {
   padding: 1em;
 }
 .dialog,
-.card,
-.result {
-  background: #302364;
-  border: 1px solid var(--edge);
+.card {
+  background: var(--surface);
   border-radius: 1.45em;
   padding: 1.2em;
-  box-shadow: 0 1em 3em #16073345;
 }
 .dialog {
   width: min(100%, 28em);
@@ -665,13 +655,9 @@ section.board {
 .price,
 .signal {
   font-size: 1.2em;
-  background: #ffffff12;
+  background: var(--surface);
   padding: 0.55em 1em;
   border-radius: 2em;
-}
-.price b {
-  border-left: 1px solid var(--edge);
-  padding-left: 0.7em;
 }
 .question {
   padding: 1.3em 0;
@@ -784,8 +770,8 @@ label {
 }
 input,
 textarea {
-  background: #15103999;
-  border: 1px solid #c5baff52;
+  background: #211744;
+  border: 0;
   outline: none;
   border-radius: 0.75em;
   padding: 0.78em;
@@ -795,7 +781,8 @@ textarea {
 }
 input:focus,
 textarea:focus {
-  border-color: var(--gold);
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 .host,
 .editor {
@@ -803,9 +790,7 @@ textarea:focus {
 }
 .card {
   gap: 0.75em;
-  background: #ffffff0c;
   padding: 1em;
-  box-shadow: none;
 }
 .actions {
   display: flex;
@@ -1003,7 +988,6 @@ audio {
   }
   .waiting {
     order: 3;
-    border: 0;
     width: 100%;
     padding: 0;
   }
