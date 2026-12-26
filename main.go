@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"github.com/gorilla/websocket"
@@ -232,6 +234,31 @@ func bankAPI(w http.ResponseWriter, req *http.Request) {
 	r.broadcast()
 	w.Write([]byte("{}"))
 }
+func serveMedia(w http.ResponseWriter, req *http.Request) {
+	mu.Lock()
+	r := rooms[req.PathValue("code")]
+	if r == nil || r.current < 0 || r.mediaKey != req.PathValue("key") {
+		mu.Unlock()
+		http.NotFound(w, req)
+		return
+	}
+	uri := r.bank.Questions[r.current].Media
+	mu.Unlock()
+	header, data, ok := strings.Cut(uri, ",")
+	if !ok {
+		http.NotFound(w, req)
+		return
+	}
+	content, e := base64.StdEncoding.DecodeString(data)
+	if e != nil {
+		http.Error(w, "Повреждённое вложение", 400)
+		return
+	}
+	w.Header().Set("Content-Type", strings.TrimSuffix(strings.TrimPrefix(header, "data:"), ";base64"))
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, req, "", time.Time{}, bytes.NewReader(content))
+}
 func localIP() string {
 	if ip := os.Getenv("QUIZ_IP"); ip != "" {
 		return ip
@@ -259,6 +286,7 @@ func main() {
 	base = "http://" + localIP() + ":" + port
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", socket)
+	mux.HandleFunc("GET /media/{kind}/{code}/{key}", serveMedia)
 	mux.HandleFunc("/bank", bankAPI)
 	mux.HandleFunc("POST /import", bankAPI)
 	mux.HandleFunc("GET /qr", func(w http.ResponseWriter, r *http.Request) {

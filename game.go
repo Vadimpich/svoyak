@@ -32,16 +32,16 @@ type Command struct {
 	Index, Delta, Epoch int
 }
 type Room struct {
-	code, tvKey, hostKey, invite string
-	sessions                     map[string]string
-	clients                      map[*client]bool
-	players                      []*Player
-	bank                         Bank
-	phase, round, winner         string
-	current, epoch, replay       int
-	used                         map[int]bool
-	blocked                      map[string]bool
-	touched                      time.Time
+	code, tvKey, hostKey, invite   string
+	sessions                       map[string]string
+	clients                        map[*client]bool
+	players                        []*Player
+	bank                           Bank
+	phase, round, winner, mediaKey string
+	current, epoch, replay, page   int
+	used                           map[int]bool
+	blocked                        map[string]bool
+	touched                        time.Time
 }
 
 func token() string { b := make([]byte, 16); rand.Read(b); return hex.EncodeToString(b) }
@@ -65,6 +65,9 @@ func (r *Room) online(id string) bool {
 	return false
 }
 func (r *Room) join(name string) (string, string, error) {
+	if r.phase == "final" {
+		return "", "", errors.New("Игра завершена. Дождитесь следующей партии")
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > 18 {
 		return "", "", errors.New("Введите имя от 1 до 18 символов")
@@ -111,11 +114,18 @@ func (r *Room) apply(role string, c Command) error {
 		}
 		r.phase = "board"
 		r.round = r.bank.Questions[0].Round
+		r.page = 0
+	case "page":
+		if r.phase != "board" || c.Index < 0 || c.Index >= len(r.pages()) {
+			return invalid
+		}
+		r.page = c.Index
 	case "pick":
 		if r.phase != "board" || c.Index < 0 || c.Index >= len(r.bank.Questions) || r.bank.Questions[c.Index].Round != r.round || r.used[c.Index] {
 			return invalid
 		}
 		r.current = c.Index
+		r.mediaKey = token()
 		r.phase = "reading"
 		r.blocked = map[string]bool{}
 		r.replay++
@@ -156,6 +166,9 @@ func (r *Room) apply(role string, c Command) error {
 		r.phase = "final"
 		for i, q := range r.bank.Questions {
 			if !r.used[i] {
+				if r.round != q.Round {
+					r.page = 0
+				}
 				r.round = q.Round
 				r.phase = "board"
 				break
@@ -226,6 +239,38 @@ type tile struct {
 	Used          bool
 }
 
+// A page fits on the TV. Keep a topic's extra questions on subsequent pages.
+func (r *Room) pages() [][]tile {
+	topics := []string{}
+	byTopic := map[string][]tile{}
+	for i, q := range r.bank.Questions {
+		if q.Round != r.round {
+			continue
+		}
+		if len(byTopic[q.Topic]) == 0 {
+			topics = append(topics, q.Topic)
+		}
+		byTopic[q.Topic] = append(byTopic[q.Topic], tile{i, q.Points, q.Topic, r.used[i]})
+	}
+	var pages [][]tile
+	for len(topics) > 0 {
+		var page []tile
+		count := min(6, len(topics))
+		for _, topic := range topics[:count] {
+			row := byTopic[topic]
+			n := min(6, len(row))
+			page = append(page, row[:n]...)
+			byTopic[topic] = row[n:]
+			if n < len(row) {
+				topics = append(topics, topic)
+			}
+		}
+		pages = append(pages, page)
+		topics = topics[count:]
+	}
+	return pages
+}
+
 func (r *Room) view(role string) map[string]any {
 	players := make([]Player, len(r.players))
 	for i, p := range r.players {
@@ -237,13 +282,10 @@ func (r *Room) view(role string) map[string]any {
 		v["base"] = base
 	}
 	if r.phase == "board" {
-		board := []tile{}
-		for i, q := range r.bank.Questions {
-			if q.Round == r.round {
-				board = append(board, tile{i, q.Points, q.Topic, r.used[i]})
-			}
-		}
-		v["board"] = board
+		pages := r.pages()
+		v["board"] = pages[r.page]
+		v["page"] = r.page
+		v["pages"] = len(pages)
 	}
 	if r.current >= 0 {
 		q := r.bank.Questions[r.current]
@@ -252,6 +294,12 @@ func (r *Room) view(role string) map[string]any {
 		}
 		if role != "tv" && role != "host" {
 			q.Media = ""
+		} else if q.Media != "" {
+			kind := "image"
+			if strings.HasPrefix(q.Media, "data:audio") {
+				kind = "audio"
+			}
+			q.Media = "/media/" + kind + "/" + r.code + "/" + r.mediaKey
 		}
 		v["question"] = q
 	}

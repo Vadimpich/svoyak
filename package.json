@@ -1,1 +1,21 @@
-{"name":"svoyak","private":true,"type":"module","scripts":{"build":"vite build","dev":"vite"},"dependencies":{"@fontsource-variable/montserrat":"^6.0.0","@fontsource-variable/nunito":"^6.0.0","lucide-vue-next":"^1.0.0","vue":"^3.5.48"},"devDependencies":{"@vitejs/plugin-vue":"^5.2.4","playwright":"^1.56.1","vite":"^6.4.6"}}
+{
+  "name": "svoyak",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@fontsource-variable/montserrat": "^6.0.0",
+    "@fontsource-variable/nunito": "^6.0.0",
+    "lucide-vue-next": "^1.0.0",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
+    "playwright": "^1.56.1",
+    "prettier": "^3.10.3",
+    "vite": "^6.4.6"
+  }
+}

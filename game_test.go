@@ -49,3 +49,49 @@ func TestGame(t *testing.T) {
 		t.Fatal("reset")
 	}
 }
+func TestFinalAndMedia(t *testing.T) {
+	r := newRoom("4567")
+	id, key, err := r.join("Вася")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.phase = "final"
+	if _, _, e := r.join("Поздний"); e == nil {
+		t.Fatal("joined after final")
+	}
+	rooms[r.code] = r
+	defer delete(rooms, r.code)
+	c := &client{}
+	if _, _, msg := login(Login{Role: "player", Code: r.code, Key: key}, c); msg != "" || c.role != id {
+		t.Fatal("failed reconnect", msg)
+	}
+	r.phase = "board"
+	r.round = "Раунд 1"
+	r.bank.Questions[0].Media = "data:audio/mpeg;base64," + strings.Repeat("YWFh", 10000)
+	if err := r.apply("host", Command{Action: "pick"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []string{"host", "tv", id} {
+		payload, _ := json.Marshal(r.view(role))
+		if len(payload) > 2000 || strings.Contains(string(payload), "/media/audio/") != (role != id) {
+			t.Fatal(role, len(payload))
+		}
+	}
+}
+func TestLargeBoard(t *testing.T) {
+	r := newRoom("8347")
+	r.bank.Questions = nil
+	for i := range 19 {
+		r.bank.Questions = append(r.bank.Questions, Question{Round: "1", Topic: "Тема", Points: i + 1})
+	}
+	if e := r.apply("host", Command{Action: "start"}); e != nil {
+		t.Fatal(e)
+	}
+	if e := r.apply("host", Command{Action: "page", Epoch: r.epoch, Index: 3}); e != nil {
+		t.Fatal(e)
+	}
+	view := r.view("tv")
+	if view["pages"] != 4 || view["board"].([]tile)[0].Index != 18 {
+		t.Fatal(view)
+	}
+}

@@ -1,168 +1,495 @@
 <script setup>
-import {ref,computed,watch,nextTick} from 'vue'
-import {Zap,Crown,Maximize,Minimize,Volume2,VolumeX,UsersRound,ArrowRight,Copy,Check,X,ScanLine,Music2,CircleHelp,UserRoundPlus,Trophy,Radio,Play,Monitor} from 'lucide-vue-next'
-import {state as s,code,connect,role,send,go,winner,me,ranking,status,error} from './session'
-import Board from './Board.vue'
-import Host from './Host.vue'
-const name=ref(''),modal=ref(''),full=ref(false),muted=ref(false),copied=ref(false)
-const tv=role==='tv', player=role==='player'
-const base=computed(()=>s.value?.base||location.origin)
-const link=computed(()=>base.value+'/#join/'+code.value)
-const hostLink=computed(()=>base.value+'/#host/'+code.value+'/'+s.value?.invite)
-const qr=url=>'/qr?link='+encodeURIComponent(url)
-const q=computed(()=>s.value?.question)
-const music=computed(()=>q.value?.media?.startsWith('data:audio'))
-const ready=computed(()=>s.value?.phase==='open'&&!s.value.blocked&&status.value==='online')
-const active=computed(()=>winner.value&&winner.value.ID===me.value?.ID)
-const audio=ref(null), needsPlay=ref(false)
-let ctx
-function unlock(){
- if(!tv)return
- if(window.AudioContext){ctx??=new AudioContext();ctx.resume()}
- if(!audio.value?.src&&audio.value){
-  audio.value.src='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA'
-  audio.value.play().catch(()=>{})
- }
+import { ref, computed, watch, nextTick } from "vue";
+import {
+  Zap,
+  Crown,
+  Maximize,
+  Minimize,
+  Volume2,
+  VolumeX,
+  UsersRound,
+  ArrowRight,
+  Copy,
+  Check,
+  X,
+  Music2,
+  CircleHelp,
+  UserRoundPlus,
+  Trophy,
+  Radio,
+  Play,
+  Monitor,
+} from "lucide-vue-next";
+import {
+  state as s,
+  code,
+  connect,
+  role,
+  send,
+  go,
+  winner,
+  me,
+  ranking,
+  status,
+  error,
+} from "./session";
+import Board from "./Board.vue";
+import Host from "./Host.vue";
+const name = ref(""),
+  modal = ref(""),
+  full = ref(false),
+  muted = ref(false),
+  copied = ref(false);
+const tv = role === "tv",
+  player = role === "player";
+const base = computed(() => s.value?.base || location.origin);
+const link = computed(() => base.value + "/#join/" + code.value);
+const hostLink = computed(
+  () => base.value + "/#host/" + code.value + "/" + s.value?.invite,
+);
+const qr = (url) => "/qr?link=" + encodeURIComponent(url);
+const q = computed(() => s.value?.question);
+const music = computed(() => q.value?.media?.startsWith("/media/audio/"));
+const ready = computed(
+  () =>
+    s.value?.phase === "open" && !s.value.blocked && status.value === "online",
+);
+const active = computed(() => winner.value && winner.value.ID === me.value?.ID);
+const audio = ref(null),
+  needsPlay = ref(false);
+let ctx;
+function unlock() {
+  if (!tv) return;
+  if (window.AudioContext) {
+    ctx ??= new AudioContext();
+    ctx.resume();
+  }
+  if (!audio.value?.src && audio.value) {
+    audio.value.src =
+      "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA";
+    audio.value.play().catch(() => {});
+  }
 }
-function beep(){
- if(!ctx||muted.value)return
- const osc=ctx.createOscillator(),gain=ctx.createGain()
- osc.type='sine';osc.frequency.setValueAtTime(660,ctx.currentTime);osc.frequency.exponentialRampToValueAtTime(420,ctx.currentTime+.14)
- gain.gain.setValueAtTime(.16,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.28)
- osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.3)
+function beep() {
+  if (!ctx || muted.value) return;
+  const osc = ctx.createOscillator(),
+    gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(660, ctx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(420, ctx.currentTime + 0.14);
+  gain.gain.setValueAtTime(0.16, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + 0.3);
 }
-async function play(){try{await audio.value.play();needsPlay.value=false}catch{needsPlay.value=true}}
-watch(()=>s.value?.phase,(p,old)=>{
- if(!tv)return
- if(p==='buzz'&&old)beep()
- if(p==='buzz'||p==='answer'||!q.value){audio.value?.pause();needsPlay.value=false}
- if(old==='buzz'&&p==='open'&&music.value)play()
-})
-watch(()=>s.value?.replay,async()=>{
- if(!tv||!music.value)return
- await nextTick();audio.value.src=q.value.media
- if(!['buzz','answer'].includes(s.value.phase))play()
-})
-watch(()=>s.value?.invite,v=>{if(!v&&s.value?.host)modal.value=''})
-document.addEventListener('fullscreenchange',()=>full.value=!!document.fullscreenElement)
-async function screen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{error.value='Браузер не поддерживает полноэкранный режим'}}
-async function copy(url){
- try{await navigator.clipboard.writeText(url)}catch{
-  const area=document.createElement('textarea');area.value=url;document.body.append(area);area.select();const ok=document.execCommand('copy');area.remove()
-  if(!ok){prompt('Скопируйте ссылку',url);return}
- }
- copied.value=true;setTimeout(()=>copied.value=false,1800)
+async function play() {
+  try {
+    await audio.value.play();
+    needsPlay.value = false;
+  } catch {
+    needsPlay.value = true;
+  }
 }
-function pair(){if(!s.value.invite)send('pair');modal.value='host'}
-function buzz(){if(ready.value){send('buzz');navigator.vibrate?.(45)}}
-const playerInfo=computed(()=>{
- if(s.value.phase==='answer')return active.value?'Верно!':'Правильный ответ'
- if(s.value.blocked)return 'Вы уже отвечали'
- return {lobby:'Ждём начала игры',board:'Выбираем вопрос',reading:'Слушайте вопрос',open:'Можно отвечать!',buzz:active.value?'Ваш ответ!':'Отвечает '+winner.value?.Name}[s.value.phase]
-})
+watch(
+  () => s.value?.phase,
+  (p, old) => {
+    if (!tv) return;
+    if (p === "buzz" && old) beep();
+    if (p === "buzz" || p === "answer" || !q.value) {
+      audio.value?.pause();
+      needsPlay.value = false;
+    }
+    if (old === "buzz" && p === "open" && music.value) play();
+  },
+);
+watch(
+  () => s.value?.replay,
+  async () => {
+    if (!tv || !music.value) return;
+    await nextTick();
+    audio.value.src = q.value.media;
+    if (!["buzz", "answer"].includes(s.value.phase)) play();
+  },
+);
+watch(
+  () => s.value?.invite,
+  (v) => {
+    if (!v && s.value?.host) modal.value = "";
+  },
+);
+document.addEventListener(
+  "fullscreenchange",
+  () => (full.value = !!document.fullscreenElement),
+);
+async function screen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    error.value = "Браузер не поддерживает полноэкранный режим";
+  }
+}
+async function copy(url) {
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = url;
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) {
+      prompt("Скопируйте ссылку", url);
+      return;
+    }
+  }
+  copied.value = true;
+  setTimeout(() => (copied.value = false), 1800);
+}
+function pair() {
+  if (!s.value.invite) send("pair");
+  modal.value = "host";
+}
+function buzz() {
+  if (ready.value) {
+    send("buzz");
+    navigator.vibrate?.(45);
+  }
+}
+const playerInfo = computed(() => {
+  if (s.value.phase === "answer")
+    return active.value ? "Верно!" : "Правильный ответ";
+  if (s.value.blocked) return "Вы уже отвечали";
+  return {
+    lobby: "Ждём начала игры",
+    board: "Выбираем вопрос",
+    reading: "Слушайте вопрос",
+    open: "Можно отвечать!",
+    buzz: active.value ? "Ваш ответ!" : "Отвечает " + winner.value?.Name,
+  }[s.value.phase];
+});
 </script>
 <template>
-<div :class="['shell',tv?'tv':'phone',s?.phase]" @pointerdown.once="unlock" @keydown.esc="modal=''">
- <div class="sky" aria-hidden="true"><i v-for="i in 70" :key="i" :style="{left:(i*73.67%100)+'%',top:(i*i*31.7%100)+'%',opacity:.18+i%5*.1,width:1+i%3+'px'}"></i></div>
- <header>
-  <div class="logo"><Zap fill="currentColor" :stroke-width="2.8"/><span>СВО<b>як</b></span></div>
-  <nav v-if="tv">
-   <button v-if="s&&s.phase!=='lobby'" class="soft" @click="pair"><Crown/> Пульт</button>
-   <button class="soft help" @click="modal='rules'"><CircleHelp/> Как играть</button>
-   <button class="icon" :aria-label="muted?'Включить звук':'Выключить звук'" @click="muted=!muted"><VolumeX v-if="muted"/><Volume2 v-else/></button>
-   <button class="icon" aria-label="На весь экран" @click="screen"><Minimize v-if="full"/><Maximize v-else/></button>
-  </nav>
-  <span v-else-if="s" class="badge"><span class="dot"></span>{{role==='host'?'Ведущий':me?.Name}}</span>
- </header>
- <audio v-if="tv" ref="audio" :muted="muted" playsinline></audio>
- <div v-if="status==='retry'||(status==='connecting'&&s)" class="toast">Восстанавливаем соединение…</div>
- <button v-if="error" class="toast" @click="error=''">{{error}} <X/></button>
- <form v-if="!s&&player" class="join stack" @submit.prevent="connect(name)">
-  <img src="/yak.png" alt=""><h1>Вход в игру</h1>
-  <label>Код комнаты<input v-model="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0000" required></label>
-  <label>Ваше имя<input v-model="name" maxlength="18" placeholder="Введите имя" required></label>
-  <button class="primary" :disabled="status!=='idle'">Присоединиться <ArrowRight/></button>
-  <button type="button" class="plain" @click="go('tv')"><Monitor/> Открыть экран ТВ</button>
- </form>
- <div v-else-if="!s" class="center">{{status==='idle'?'Откройте пульт через QR-код на телевизоре':'Подключаемся…'}}</div>
- <Host v-else-if="role==='host'"/>
- <template v-else-if="s.phase==='final'">
-  <section class="results">
-   <img src="/win.png" alt="Як с кубком">
-   <div class="stack"><h1>Итоги игры</h1>
-    <div v-for="(p,i) in ranking" :key="p.ID" class="row result"><Trophy v-if="p.Score===ranking[0].Score"/><span v-else>{{ranking.findIndex(x=>x.Score===p.Score)+1}}</span><strong>{{p.Name}}</strong><b>{{p.Score}}</b></div>
-   </div>
-  </section>
- </template>
- <main v-else-if="player" class="player">
-  <div class="score"><small>Ваш счёт</small><strong :key="me?.Score">{{me?.Score}}</strong></div>
-  <div class="status" aria-live="polite"><h2>{{playerInfo}}</h2>
-   <p>{{s.phase==='answer'?q.answer:q?q.topic+' · '+q.points:'Комната '+s.code}}</p></div>
-  <button class="buzzer" :disabled="!ready" :class="{active:active,ready}" @pointerdown.prevent="buzz" @click="e=>{if(!e.detail)buzz()}"><Zap fill="currentColor"/>{{active?'Вы!':'ЖМИ!'}}</button>
-  <p>{{ready?'Нажмите, чтобы ответить':active&&s.phase==='buzz'?'Назовите ответ вслух':'Смотрите на телевизор'}}</p>
- </main>
- <template v-else>
-  <main v-if="s.phase==='lobby'" class="hero">
-   <div class="mascot">
-    <div class="orbit"></div><i class="spark s1"></i><i class="spark s2"></i><i class="spark s3"></i>
-    <Zap class="bolt b1" fill="currentColor"/><Zap class="bolt b2" fill="currentColor"/>
-    <img src="/yak.png" alt="Як нажимает кнопку">
-   </div>
-   <section class="entry">
-    <h1>Подключайтесь!</h1>
-    <p>Наведите камеру телефона на QR-код</p>
-    <div class="access">
-     <button class="qr" aria-label="Увеличить QR-код" @click="modal='join'"><img :src="qr(link)" alt="QR-код для игроков"></button>
-     <div class="details">
-      <span>Код комнаты</span>
-      <button class="digits" aria-label="Копировать ссылку игрока" @click="copy(link)">{{s.code}} <Check v-if="copied"/><Copy v-else/></button>
-      <div class="divider"></div>
-      <span>Или откройте на телефоне</span>
-      <a :href="link" target="_blank" rel="noopener">{{base.split('//')[1]}}</a>
-     </div>
+  <div
+    :class="['shell', tv ? 'tv' : 'phone', s?.phase]"
+    @pointerdown.once="unlock"
+    @keydown.esc="modal = ''"
+  >
+    <div class="sky" aria-hidden="true">
+      <i
+        v-for="i in 70"
+        :key="i"
+        :style="{
+          left: ((i * 73.67) % 100) + '%',
+          top: ((i * i * 31.7) % 100) + '%',
+          opacity: 0.18 + (i % 5) * 0.1,
+          width: 1 + (i % 3) + 'px',
+        }"
+      ></i>
     </div>
-    <button class="primary host-button" @click="pair"><Crown/>{{s.host?'Ведущий подключён':'Я ведущий'}}<ArrowRight/></button>
-   </section>
-  </main>
-  <Board v-else-if="s.phase==='board'"/>
-  <main v-else class="question center" :key="s.phase==='answer'?'answer':'ask'">
-   <div class="price">{{q.topic}} <b>{{q.points}}</b></div>
-   <template v-if="s.phase==='answer'"><small>Правильный ответ</small><h1>{{q.answer}}</h1>
-    <div v-if="winner" class="signal">{{winner.Name}} +{{q.points}}</div></template>
-   <template v-else>
-    <img v-if="q.media&&!music" :src="q.media" alt="Иллюстрация к вопросу">
-    <button v-if="music&&needsPlay" class="primary" @click="play"><Play/>Воспроизвести</button>
-    <Music2 v-else-if="music" :size="72"/>
-    <h1 :class="{long:q.text.length>130}">{{q.text}}</h1>
-    <div class="signal" :class="{live:s.phase==='open'}"><Radio v-if="s.phase==='open'"/>{{winner?'Отвечает '+winner.Name:s.phase==='open'?'Можно отвечать!':'Слушайте вопрос'}}</div>
-   </template>
-  </main>
-  <footer>
-   <div class="roster-head"><UsersRound/><strong>Игроки</strong><span>{{s.players.length}} / 12</span></div>
-   <div v-if="!s.players.length" class="waiting"><i></i><i></i><i></i> Ждём игроков</div>
-   <div v-else class="roster"><div class="person" v-for="(p,i) in s.players" :key="p.ID" :class="{offline:!p.Online,chosen:p.ID===s.winner}">
-    <span :style="{background:'hsl('+((i*71+248)%360)+' 73% 55%)'}">{{p.Name[0]}}</span>{{p.Name}}<b v-if="s.phase!=='lobby'">{{p.Score}}</b>
-   </div></div>
-   <button class="invite" @click="modal='join'"><UserRoundPlus/> Пригласить</button>
-  </footer>
- </template>
- <div v-if="modal" class="overlay" @click.self="modal=''">
-  <section class="dialog stack"><button class="icon close" aria-label="Закрыть" @click="modal=''"><X/></button>
-   <template v-if="modal==='rules'"><h2>Как играть</h2>
-    <p>Подключите телевизор и телефоны к одной сети Wi-Fi.</p>
-    <p>1. Нажмите «Я ведущий» и отсканируйте отдельный QR-код телефоном ведущего.</p>
-    <p>2. Игроки сканируют код на главном экране и вводят имена. Ведущий выбирает банк и запускает игру.</p>
-    <p>3. После сигнала жмите кнопку. Кто первый, тот отвечает вслух. Верный ответ приносит баллы, ошибка их снимает и даёт шанс остальным.</p>
-    <button class="primary" @click="modal=''">Понятно</button></template>
-   <template v-else-if="s"><h2>{{modal==='host'?'Пульт ведущего':'Комната '+s.code}}</h2>
-    <p>{{modal==='host'?'Отсканируйте код телефоном ведущего. Доступ получит один ведущий.':'Отсканируйте код телефоном игрока в той же сети Wi-Fi.'}}</p>
-    <template v-if="modal==='join'||s.invite">
-     <img class="bigqr" :src="qr(modal==='host'?hostLink:link)" alt="QR-код">
-     <button class="soft" @click="copy(modal==='host'?hostLink:link)"><Copy/>{{copied?'Ссылка скопирована':'Скопировать ссылку'}}</button>
-     <a class="plain" target="_blank" rel="noopener" :href="modal==='host'?hostLink:link">{{modal==='host'?'Открыть пульт здесь':'Войти как игрок'}}</a>
+    <header>
+      <div class="logo">
+        <Zap fill="currentColor" :stroke-width="2.8" /><span>СВО<b>як</b></span>
+      </div>
+      <nav v-if="tv">
+        <button v-if="s && s.phase !== 'lobby'" class="soft" @click="pair">
+          <Crown /> Пульт
+        </button>
+        <button class="soft help" @click="modal = 'rules'">
+          <CircleHelp /> Как играть
+        </button>
+        <button
+          class="icon"
+          :aria-label="muted ? 'Включить звук' : 'Выключить звук'"
+          @click="muted = !muted"
+        >
+          <VolumeX v-if="muted" /><Volume2 v-else />
+        </button>
+        <button class="icon" aria-label="На весь экран" @click="screen">
+          <Minimize v-if="full" /><Maximize v-else />
+        </button>
+      </nav>
+      <span v-else-if="s" class="badge"
+        ><span class="dot"></span
+        >{{ role === "host" ? "Ведущий" : me?.Name }}</span
+      >
+    </header>
+    <audio v-if="tv" ref="audio" :muted="muted" playsinline></audio>
+    <div
+      v-if="status === 'retry' || (status === 'connecting' && s)"
+      class="toast"
+    >
+      Восстанавливаем соединение…
+    </div>
+    <button v-if="error" class="toast" @click="error = ''">
+      {{ error }} <X />
+    </button>
+    <form
+      v-if="!s && player"
+      class="join stack"
+      @submit.prevent="connect(name)"
+    >
+      <img src="/yak.png" alt="" />
+      <h1>Вход в игру</h1>
+      <label
+        >Код комнаты<input
+          v-model="code"
+          inputmode="numeric"
+          pattern="[0-9]{4}"
+          maxlength="4"
+          placeholder="0000"
+          required
+      /></label>
+      <label
+        >Ваше имя<input
+          v-model="name"
+          maxlength="18"
+          placeholder="Введите имя"
+          required
+      /></label>
+      <button class="primary" :disabled="status !== 'idle'">
+        Присоединиться <ArrowRight />
+      </button>
+      <button type="button" class="plain" @click="go('tv')">
+        <Monitor /> Открыть экран ТВ
+      </button>
+    </form>
+    <div v-else-if="!s" class="center">
+      {{
+        status === "idle"
+          ? "Откройте пульт через QR-код на телевизоре"
+          : "Подключаемся…"
+      }}
+    </div>
+    <Host v-else-if="role === 'host'" />
+    <template v-else-if="s.phase === 'final'">
+      <section class="results" :class="{ many: ranking.length > 6 }">
+        <img src="/win.png" alt="Як с кубком" />
+        <div class="stack">
+          <h1>Итоги игры</h1>
+          <div v-for="(p, i) in ranking" :key="p.ID" class="row result">
+            <Trophy v-if="p.Score === ranking[0].Score" /><span v-else>{{
+              ranking.findIndex((x) => x.Score === p.Score) + 1
+            }}</span
+            ><strong>{{ p.Name }}</strong
+            ><b>{{ p.Score }}</b>
+          </div>
+        </div>
+      </section>
     </template>
-   </template>
-  </section>
- </div>
-</div>
+    <main v-else-if="player" class="player">
+      <div class="score">
+        <small>Ваш счёт</small><strong :key="me?.Score">{{ me?.Score }}</strong>
+      </div>
+      <div class="status" aria-live="polite">
+        <h2>{{ playerInfo }}</h2>
+        <p>
+          {{
+            s.phase === "answer"
+              ? q.answer
+              : q
+                ? q.topic + " · " + q.points
+                : "Комната " + s.code
+          }}
+        </p>
+      </div>
+      <button
+        class="buzzer"
+        :disabled="!ready"
+        :class="{ active: active, ready }"
+        @pointerdown.prevent="buzz"
+        @click="
+          (e) => {
+            if (!e.detail) buzz();
+          }
+        "
+      >
+        <Zap fill="currentColor" />{{ active ? "Вы!" : "ЖМИ!" }}
+      </button>
+      <p>
+        {{
+          ready
+            ? "Нажмите, чтобы ответить"
+            : active && s.phase === "buzz"
+              ? "Назовите ответ вслух"
+              : "Смотрите на телевизор"
+        }}
+      </p>
+    </main>
+    <template v-else>
+      <main v-if="s.phase === 'lobby'" class="hero">
+        <div class="mascot">
+          <div class="orbit"></div>
+          <i class="spark s1"></i><i class="spark s2"></i
+          ><i class="spark s3"></i>
+          <Zap class="bolt b1" fill="currentColor" /><Zap
+            class="bolt b2"
+            fill="currentColor"
+          />
+          <img src="/yak.png" alt="Як нажимает кнопку" />
+        </div>
+        <section class="entry">
+          <h1>Подключайтесь!</h1>
+          <p>Наведите камеру телефона на QR-код</p>
+          <div class="access">
+            <button
+              class="qr"
+              aria-label="Увеличить QR-код"
+              @click="modal = 'join'"
+            >
+              <img :src="qr(link)" alt="QR-код для игроков" />
+            </button>
+            <div class="details">
+              <span>Код комнаты</span>
+              <button
+                class="digits"
+                aria-label="Копировать ссылку игрока"
+                @click="copy(link)"
+              >
+                {{ s.code }} <Check v-if="copied" /><Copy v-else />
+              </button>
+              <div class="divider"></div>
+              <span>Или откройте на телефоне</span>
+              <a :href="link" target="_blank" rel="noopener">{{
+                base.split("//")[1]
+              }}</a>
+            </div>
+          </div>
+          <button class="primary host-button" @click="pair">
+            <Crown />{{ s.host ? "Ведущий подключён" : "Я ведущий"
+            }}<ArrowRight />
+          </button>
+        </section>
+      </main>
+      <Board v-else-if="s.phase === 'board'" />
+      <main
+        v-else
+        class="question center"
+        :key="s.phase === 'answer' ? 'answer' : 'ask'"
+      >
+        <div class="price">
+          {{ q.topic }} <b>{{ q.points }}</b>
+        </div>
+        <template v-if="s.phase === 'answer'"
+          ><small>Правильный ответ</small>
+          <h1>{{ q.answer }}</h1>
+          <div v-if="winner" class="signal">
+            {{ winner.Name }} +{{ q.points }}
+          </div></template
+        >
+        <template v-else>
+          <img
+            v-if="q.media && !music"
+            :src="q.media"
+            alt="Иллюстрация к вопросу"
+          />
+          <button v-if="music && needsPlay" class="primary" @click="play">
+            <Play />Воспроизвести
+          </button>
+          <Music2 v-else-if="music" :size="72" />
+          <h1 :class="{ long: q.text.length > 130 }">{{ q.text }}</h1>
+          <div class="signal" :class="{ live: s.phase === 'open' }">
+            <Radio v-if="s.phase === 'open'" />{{
+              winner
+                ? "Отвечает " + winner.Name
+                : s.phase === "open"
+                  ? "Можно отвечать!"
+                  : "Слушайте вопрос"
+            }}
+          </div>
+        </template>
+      </main>
+      <footer :class="{ crowd: s.players.length > 6 }">
+        <div class="roster-head">
+          <UsersRound /><strong>Игроки</strong
+          ><span>{{ s.players.length }} / 12</span>
+        </div>
+        <div v-if="!s.players.length" class="waiting">
+          <i></i><i></i><i></i> Ждём игроков
+        </div>
+        <div v-else class="roster">
+          <div
+            class="person"
+            v-for="(p, i) in s.players"
+            :key="p.ID"
+            :class="{ offline: !p.Online, chosen: p.ID === s.winner }"
+          >
+            <span
+              :style="{
+                background: 'hsl(' + ((i * 71 + 248) % 360) + ' 73% 55%)',
+              }"
+              >{{ p.Name[0] }}</span
+            >
+            <div class="nickname">{{ p.Name }}</div>
+            <b v-if="s.phase !== 'lobby'">{{ p.Score }}</b>
+          </div>
+        </div>
+        <button class="invite" @click="modal = 'join'">
+          <UserRoundPlus /> Пригласить
+        </button>
+      </footer>
+    </template>
+    <div v-if="modal" class="overlay" @click.self="modal = ''">
+      <section class="dialog stack">
+        <button class="icon close" aria-label="Закрыть" @click="modal = ''">
+          <X />
+        </button>
+        <template v-if="modal === 'rules'"
+          ><h2>Как играть</h2>
+          <p>Подключите телевизор и телефоны к одной сети Wi-Fi.</p>
+          <p>
+            1. Нажмите «Я ведущий» и отсканируйте отдельный QR-код телефоном
+            ведущего.
+          </p>
+          <p>
+            2. Игроки сканируют код на главном экране и вводят имена. Ведущий
+            выбирает банк и запускает игру.
+          </p>
+          <p>
+            3. После сигнала жмите кнопку. Кто первый, тот отвечает вслух.
+            Верный ответ приносит баллы, ошибка их снимает и даёт шанс
+            остальным.
+          </p>
+          <button class="primary" @click="modal = ''">Понятно</button></template
+        >
+        <template v-else-if="s"
+          ><h2>
+            {{ modal === "host" ? "Пульт ведущего" : "Комната " + s.code }}
+          </h2>
+          <p>
+            {{
+              modal === "host"
+                ? "Отсканируйте код телефоном ведущего. Доступ получит один ведущий."
+                : "Отсканируйте код телефоном игрока в той же сети Wi-Fi."
+            }}
+          </p>
+          <template v-if="modal === 'join' || s.invite">
+            <img
+              class="bigqr"
+              :src="qr(modal === 'host' ? hostLink : link)"
+              alt="QR-код"
+            />
+            <button
+              class="soft"
+              @click="copy(modal === 'host' ? hostLink : link)"
+            >
+              <Copy />{{ copied ? "Ссылка скопирована" : "Скопировать ссылку" }}
+            </button>
+            <a
+              class="plain"
+              target="_blank"
+              rel="noopener"
+              :href="modal === 'host' ? hostLink : link"
+              >{{
+                modal === "host" ? "Открыть пульт здесь" : "Войти как игрок"
+              }}</a
+            >
+          </template>
+        </template>
+      </section>
+    </div>
+  </div>
 </template>
