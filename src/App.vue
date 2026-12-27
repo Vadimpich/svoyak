@@ -71,7 +71,12 @@ const name = ref(""),
   copied = ref(false);
 const tv = role === "tv",
   player = role === "player";
-const base = computed(() => s.value?.base || location.origin);
+const base = computed(() => {
+  // Use the server's LAN address, but keep phones on the same UI as the TV.
+  const url = new URL(location.origin);
+  if (s.value?.base) url.hostname = new URL(s.value.base).hostname;
+  return url.origin;
+});
 const link = computed(() => base.value + "/#join/" + code.value);
 const hostLink = computed(
   () => base.value + "/#host/" + code.value + "/" + s.value?.invite,
@@ -217,18 +222,6 @@ const playerInfo = computed(() => {
     @pointerdown.once="unlock"
     @keydown.esc="modal = ''"
   >
-    <div class="sky" aria-hidden="true">
-      <i
-        v-for="i in 70"
-        :key="i"
-        :style="{
-          left: ((i * 73.67) % 100) + '%',
-          top: ((i * i * 31.7) % 100) + '%',
-          opacity: 0.18 + (i % 5) * 0.1,
-          width: 1 + (i % 3) + 'px',
-        }"
-      ></i>
-    </div>
     <header>
       <div class="logo">
         <Zap fill="currentColor" :stroke-width="2.8" /><span>СВО<b>як</b></span>
@@ -376,13 +369,6 @@ const playerInfo = computed(() => {
     <template v-else>
       <main v-if="s.phase === 'lobby'" class="hero">
         <div class="mascot">
-          <div class="orbit"></div>
-          <i class="spark s1"></i><i class="spark s2"></i
-          ><i class="spark s3"></i>
-          <Zap class="bolt b1" fill="currentColor" /><Zap
-            class="bolt b2"
-            fill="currentColor"
-          />
           <img src="/yak.png" alt="Як нажимает кнопку" />
         </div>
         <section class="entry">

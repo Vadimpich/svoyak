@@ -18,6 +18,31 @@ async function open(url, w = 390, h = 844) {
   return page;
 }
 const click = (p, t) => p.getByText(t, { exact: true }).first().click();
+async function checkHover(page, screen) {
+  const controls = page.locator(
+    "button:enabled:visible, a:visible, .file:visible",
+  );
+  const appearance = (control) =>
+    control.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const { transform, filter, boxShadow } = getComputedStyle(el);
+      return { x, y, width, height, transform, filter, boxShadow };
+    });
+  for (const control of await controls.all()) {
+    await control.scrollIntoViewIfNeeded();
+    const before = await appearance(control);
+    await control.hover();
+    await control.evaluate((el) =>
+      Promise.all(el.getAnimations().map((a) => a.finished)),
+    );
+    assert.deepEqual(
+      await appearance(control),
+      before,
+      screen + " — наведение",
+    );
+  }
+  await page.mouse.move(0, 0);
+}
 const shot = async (p, n) => {
   await p.evaluate(async () => {
     await document.fonts.ready;
@@ -28,6 +53,13 @@ const shot = async (p, n) => {
         .map((a) => a.finished.catch(() => {})),
     );
   });
+  assert.equal(await p.locator(".sky, .spark, .orbit, .bolt").count(), 0);
+  assert.equal(
+    await p
+      .locator(".shell")
+      .evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(28, 19, 72)",
+  );
   const outlined = await p.evaluate(() =>
     [
       ...document.querySelectorAll(
@@ -60,6 +92,7 @@ const shot = async (p, n) => {
     n + " — радиус панелей",
   );
   await p.screenshot({ path: "output/" + n + ".png", fullPage: true });
+  await checkHover(p, n);
   console.log(
     n,
     await p.evaluate(() => [
@@ -87,17 +120,17 @@ try {
   );
   await tv.emulateMedia({ reducedMotion: "no-preference" });
   const join = await tv.locator(".details a").getAttribute("href");
+  assert.equal(new URL(join).port, new URL(tv.url()).port);
   await shot(tv, "tv");
   await tv.setViewportSize({ width: 1280, height: 720 });
   await shot(tv, "tv-wide");
   const hostButton = tv.locator(".host-button");
   const idle = await hostButton.boundingBox();
   await hostButton.hover();
-  await hostButton.evaluate((el) =>
-    Promise.all(el.getAnimations().map((animation) => animation.finished)),
-  );
+  await tv.mouse.down();
   assert.deepEqual(await hostButton.boundingBox(), idle);
-  await click(tv, "Я ведущий");
+  await tv.mouse.up();
+  assert.deepEqual(await hostButton.boundingBox(), idle);
   const host = await open(
     await tv.getByText("Открыть пульт здесь").getAttribute("href"),
   );

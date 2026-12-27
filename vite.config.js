@@ -1,15 +1,16 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+const backend = "http://127.0.0.1:" + (process.env.QUIZ_BACKEND_PORT || "8787");
 export default defineConfig({
   plugins: [vue()],
   server: {
     proxy: {
-      "/ws": { target: "ws://localhost:8787", ws: true },
-      "/avatar": "http://localhost:8787",
-      "/bank": "http://localhost:8787",
-      "/import": "http://localhost:8787",
-      "/media": "http://localhost:8787",
-      "/qr": "http://localhost:8787",
+      "/ws": { target: backend, ws: true },
+      "/avatar": backend,
+      "/bank": backend,
+      "/import": backend,
+      "/media": backend,
+      "/qr": backend,
     },
   },
 });
