@@ -17,6 +17,11 @@ function showReaction({ player, reaction }) {
   }, 2600);
 }
 const [route, room, invite] = location.hash.slice(1).split("/");
+// Same-origin demo frames keep their credentials in memory, separate from a real party.
+const screen = window.frameElement?.hasAttribute("data-quiz-screen")
+  ? window.frameElement
+  : null;
+const storageArea = screen ? null : localStorage;
 export const role =
   route === "host"
     ? "host"
@@ -51,7 +56,7 @@ export function connect(name = "") {
   lastName = name;
   error.value = "";
   status.value = "connecting";
-  key = localStorage.getItem(storage()) || "";
+  if (!screen) key = storageArea.getItem(storage()) || "";
   const ws = new WebSocket(
     (location.protocol === "https:" ? "wss://" : "ws://") +
       location.host +
@@ -66,6 +71,7 @@ export function connect(name = "") {
         key,
         name,
         invite: firstInvite,
+        showcase: !!screen,
       }),
     );
   ws.onmessage = (e) => {
@@ -82,12 +88,12 @@ export function connect(name = "") {
         role === "tv" &&
         code.value
       ) {
-        localStorage.removeItem(storage());
+        storageArea?.removeItem(storage());
         location.replace("/#tv");
         location.reload();
         return;
       }
-      localStorage.removeItem(storage());
+      storageArea?.removeItem(storage());
       error.value = data.fatal;
       status.value = "idle";
       state.value = null;
@@ -101,7 +107,7 @@ export function connect(name = "") {
       code.value = data.code;
       key = data.key;
       firstInvite = "";
-      localStorage.setItem(storage(), key);
+      storageArea?.setItem(storage(), key);
       history.replaceState(
         null,
         "",
@@ -111,6 +117,9 @@ export function connect(name = "") {
     }
     status.value = "online";
     state.value = data;
+    screen?.dispatchEvent(
+      new CustomEvent("quiz-state", { detail: { data, send, uploadPhoto } }),
+    );
   };
   ws.onclose = () => {
     if (socket !== ws || status.value === "idle") return;
@@ -135,8 +144,14 @@ export function go(hash) {
   location.hash = hash;
   location.reload();
 }
-if (role !== "player" || (code.value && localStorage.getItem(storage())))
+if (screen && role === "player") connect("Маша");
+else if (role !== "player" || (code.value && storageArea?.getItem(storage())))
   connect();
+if (screen) {
+  const manual = () => screen.dispatchEvent(new Event("quiz-manual"));
+  document.addEventListener("pointerdown", manual, true);
+  document.addEventListener("keydown", manual, true);
+}
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });

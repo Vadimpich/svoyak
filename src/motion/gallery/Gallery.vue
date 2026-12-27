@@ -277,7 +277,9 @@ onBeforeUnmount(() => {
         <Zap fill="currentColor" :stroke-width="2.8" /><span>СВО<b>як</b></span>
       </div>
       <h1>Галерея анимаций</h1>
-      <span class="demo-only"><Clapperboard />Демо</span>
+      <a class="demo-only" href="/#demo" target="_blank" rel="noopener"
+        ><Clapperboard />Демо игры</a
+      >
     </header>
     <div class="catalog">
       <fieldset v-for="group in groups" :key="group.label">

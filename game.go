@@ -38,6 +38,7 @@ type Command struct {
 	Index, Delta, Epoch, Stake int
 }
 type Room struct {
+	showcase                       bool
 	preview                        *Room
 	modes                          []string
 	series                         eventSeries

@@ -52,7 +52,10 @@ func (r *Room) broadcast() {
 	}
 }
 
-type Login struct{ Code, Role, Key, Name, Invite string }
+type Login struct {
+	Code, Role, Key, Name, Invite string
+	Showcase                      bool
+}
 
 func login(l Login, c *client) (*Room, string, string) {
 	if l.Role == "tv" && l.Code == "" {
@@ -63,6 +66,7 @@ func login(l Login, c *client) (*Room, string, string) {
 			code := fmt.Sprint(1000 + rand.IntN(9000))
 			if rooms[code] == nil {
 				r := newRoom(code)
+				r.showcase = l.Showcase
 				rooms[code] = r
 				c.role = "tv"
 				return r, r.tvKey, ""
@@ -142,6 +146,19 @@ func socket(w http.ResponseWriter, req *http.Request) {
 			p.Online = r.online(c.role)
 		}
 		r.broadcast()
+		if r.showcase && len(r.clients) == 0 {
+			// Give the three screens a chance to reconnect after a brief outage.
+			time.AfterFunc(30*time.Second, func() {
+				mu.Lock()
+				defer mu.Unlock()
+				if rooms[r.code] == r && len(r.clients) == 0 {
+					if r.eventTimer != nil {
+						r.eventTimer.Stop()
+					}
+					delete(rooms, r.code)
+				}
+			})
+		}
 	}()
 	ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(50 * time.Second)) })
 	go func() {
