@@ -227,11 +227,16 @@ const playerInfo = computed(() => {
         <Zap fill="currentColor" :stroke-width="2.8" /><span>СВО<b>як</b></span>
       </div>
       <nav v-if="tv">
-        <button v-if="s && s.phase !== 'lobby'" class="soft" @click="pair">
-          <Crown /> Пульт
+        <button
+          v-if="s && s.phase !== 'lobby'"
+          class="icon"
+          aria-label="Пульт"
+          @click="pair"
+        >
+          <Crown />
         </button>
-        <button class="soft help" @click="modal = 'rules'">
-          <CircleHelp /> Как играть
+        <button class="icon" aria-label="Как играть" @click="modal = 'rules'">
+          <CircleHelp />
         </button>
         <button
           class="icon"

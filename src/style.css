@@ -182,7 +182,6 @@ header {
   width: 2.85em;
   flex-shrink: 0;
 }
-nav .soft,
 nav .icon,
 .badge,
 .result,
@@ -827,14 +826,6 @@ audio {
   }
   .tv header {
     font-size: 0.9em;
-  }
-  .help {
-    font-size: 0;
-    width: 40px;
-    height: 40px;
-  }
-  .help svg {
-    font-size: 16px;
   }
   footer {
     flex-wrap: wrap;

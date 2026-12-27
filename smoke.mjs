@@ -180,6 +180,17 @@ try {
   await click(host, "Начать игру");
   await tv.locator(".topic").first().waitFor();
   await shot(tv, "board");
+  for (const [name, heading] of [
+    ["Пульт", "Пульт ведущего"],
+    ["Как играть", "Как играть"],
+  ]) {
+    const button = tv.getByRole("button", { name, exact: true });
+    assert.equal((await button.innerText()).trim(), "");
+    assert.equal(await button.locator("svg").count(), 1);
+    await button.click();
+    await tv.getByRole("heading", { name: heading, exact: true }).waitFor();
+    await tv.getByRole("button", { name: "Закрыть" }).click();
+  }
   await shot(host, "remote");
   await click(host, "100");
   await click(host, "Разрешить отвечать");
@@ -233,7 +244,7 @@ try {
         const { backgroundColor, boxShadow } = getComputedStyle(el);
         return { backgroundColor, boxShadow };
       });
-  assert.deepEqual(await surface(".result"), await surface("nav .soft"));
+  assert.deepEqual(await surface(".result"), await surface("nav .icon"));
   await shot(host, "host-final");
   await shot(a, "player-final");
   await click(host, "Играть ещё раз");
