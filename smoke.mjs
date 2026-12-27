@@ -22,7 +22,10 @@ const shot = async (p, n) => {
   await p.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all(
-      document.getAnimations().map((a) => a.finished.catch(() => {})),
+      document
+        .getAnimations()
+        .filter((a) => a.effect.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
     );
   });
   const outlined = await p.evaluate(() =>
@@ -51,10 +54,31 @@ const ready = async (p) => p.locator("button.buzzer.ready").waitFor();
 try {
   const tv = await open(process.env.TV || "http://localhost:8787", 1440, 900);
   await tv.getByText("Подключайтесь!").waitFor();
+  const dots = tv.locator(".waiting i");
+  assert.equal(await dots.count(), 3);
+  await tv.waitForFunction(() => {
+    const opacity = [...document.querySelectorAll(".waiting i")].map((dot) =>
+      Number(getComputedStyle(dot).opacity),
+    );
+    return opacity[2] > 0.9 && opacity[0] < 0.6;
+  });
+  await tv.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(
+    await dots.first().evaluate((el) => el.getAnimations().length),
+    0,
+  );
+  await tv.emulateMedia({ reducedMotion: "no-preference" });
   const join = await tv.locator(".details a").getAttribute("href");
   await shot(tv, "tv");
   await tv.setViewportSize({ width: 1280, height: 720 });
   await shot(tv, "tv-wide");
+  const hostButton = tv.locator(".host-button");
+  const idle = await hostButton.boundingBox();
+  await hostButton.hover();
+  await hostButton.evaluate((el) =>
+    Promise.all(el.getAnimations().map((animation) => animation.finished)),
+  );
+  assert.deepEqual(await hostButton.boundingBox(), idle);
   await click(tv, "Я ведущий");
   const host = await open(
     await tv.getByText("Открыть пульт здесь").getAttribute("href"),
@@ -74,6 +98,7 @@ try {
     }
     await click(p, "Присоединиться");
     await p.locator(".buzzer").waitFor();
+    await tv.locator(".waiting").waitFor({ state: "detached" });
   }
   const avatar = tv.locator(".roster .avatar img");
   await avatar.waitFor();
