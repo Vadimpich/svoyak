@@ -157,7 +157,7 @@ func TestDuel(t *testing.T) {
 func TestEventSchedule(t *testing.T) {
 	r := newRoom("1234")
 	r.players = []*Player{{ID: "a", Online: true, Score: 100}, {ID: "b", Online: true, Score: 100}}
-	for _, mode := range modeNames {
+	for _, mode := range []string{cat, casino, pig} {
 		if r.apply("a", Command{Action: "mode", ID: mode, Epoch: r.epoch}) == nil {
 			t.Fatal("permissions")
 		}

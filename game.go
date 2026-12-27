@@ -37,6 +37,7 @@ type Command struct {
 	Index, Delta, Epoch, Stake int
 }
 type Room struct {
+	preview                        *Room
 	modes                          []string
 	series                         eventSeries
 	event                          *specialEvent
@@ -101,6 +102,9 @@ func (r *Room) apply(role string, c Command) error {
 		r.invite = token()
 		return nil
 	}
+	if r.preview != nil {
+		return r.demoAction(role, c)
+	}
 	if c.Epoch != r.epoch {
 		return invalid
 	}
@@ -114,7 +118,7 @@ func (r *Room) apply(role string, c Command) error {
 	if r.event != nil {
 		switch c.Action {
 		case "buzz":
-			if role != r.event.Target {
+			if !r.canRespond(role) {
 				return invalid
 			}
 		case "open", "right", "wrong", "noAnswer", "show", "next", "replay":
@@ -122,9 +126,16 @@ func (r *Room) apply(role string, c Command) error {
 			return invalidEvent
 		}
 	}
+	if r.event != nil && r.event.Kind == bomb && r.phase == "open" && !time.Now().Before(r.event.expires) {
+		return invalidEvent
+	}
 	if c.Action == "buzz" {
 		if r.phase != "open" || r.player(role) == nil || r.blocked[role] {
 			return invalid
+		}
+		if r.event != nil && r.event.Kind == bomb {
+			r.event.fuse = max(time.Millisecond, time.Until(r.event.expires))
+			r.event.expires = time.Time{}
 		}
 		r.winner = role
 		r.phase = "buzz"
@@ -135,6 +146,12 @@ func (r *Room) apply(role string, c Command) error {
 		return invalid
 	}
 	switch c.Action {
+	case "previewEvent":
+		return r.startDemo(c.ID)
+	case "launchEvent":
+		if err := r.launchEvent(c.ID, time.Now(), random.IntN); err != nil {
+			return err
+		}
 	case "mode":
 		if r.phase != "lobby" || !slices.Contains(modeNames, c.ID) {
 			return invalid
@@ -169,24 +186,20 @@ func (r *Room) apply(role string, c Command) error {
 			return invalid
 		}
 		r.phase = "open"
+		if r.event != nil && r.event.Kind == bomb {
+			r.event.expires = time.Now().Add(r.event.fuse)
+		}
 	case "noAnswer":
 		if r.event == nil || r.phase != "open" {
 			return invalid
 		}
-		r.settleEvent("missed", r.event.Amount)
-		r.phase = "answer"
+		r.eventVerdict(c.Action)
 	case "right", "wrong":
 		if r.phase != "buzz" {
 			return invalid
 		}
 		if r.event != nil {
-			if c.Action == "right" {
-				r.settleEvent("right", -r.event.Amount)
-			} else {
-				r.settleEvent("wrong", r.event.Amount)
-			}
-			r.winner = ""
-			r.phase = "answer"
+			r.eventVerdict(c.Action)
 			break
 		}
 		p := r.player(r.winner)
@@ -205,7 +218,7 @@ func (r *Room) apply(role string, c Command) error {
 			return invalid
 		}
 		if r.event != nil {
-			r.settleEvent("void", 0)
+			r.eventVerdict("show")
 		}
 		r.phase = "answer"
 		r.winner = ""
@@ -213,7 +226,11 @@ func (r *Room) apply(role string, c Command) error {
 		if r.phase != "answer" {
 			return invalid
 		}
-		r.afterCard()
+		if r.event != nil && r.event.Stage == "roundResult" {
+			r.continueSeries(time.Now())
+		} else {
+			r.afterCard()
+		}
 	case "replay":
 		if r.current < 0 {
 			return invalid
@@ -314,6 +331,19 @@ func (r *Room) pages() [][]tile {
 }
 
 func (r *Room) view(role string) map[string]any {
+	if r.preview != nil && (role == "host" || role == "tv") {
+		d := r.preview
+		v := d.view(role)
+		v["demo"] = true
+		v["host"] = r.online("host")
+		if role == "tv" {
+			v["invite"] = r.invite
+		}
+		if role == "host" {
+			v["event"] = d.eventSnapshot(d.event.Actor)
+		}
+		return v
+	}
 	players := make([]Player, len(r.players))
 	for i, p := range r.players {
 		players[i] = *p
@@ -321,10 +351,20 @@ func (r *Room) view(role string) map[string]any {
 	v := map[string]any{"role": role, "code": r.code, "phase": r.phase, "players": players, "winner": r.winner, "blocked": r.blocked[role], "epoch": r.epoch, "round": r.round, "host": r.online("host"), "name": r.bank.Name, "total": len(r.bank.Questions), "played": len(r.used), "replay": r.replay}
 	if role == "host" {
 		v["modes"] = append([]string{}, r.modes...)
+		if r.phase == "board" || r.phase == "lobby" {
+			restrictions := map[string]string{}
+			seats := r.seats()
+			for _, kind := range modeNames {
+				if msg := r.unavailable(kind, seats); msg != "" {
+					restrictions[kind] = msg
+				}
+			}
+			v["eventLimits"] = restrictions
+		}
 	}
 	if r.event != nil {
 		v["event"] = r.eventSnapshot(role)
-		if r.event.Kind == pig && role != r.event.Target {
+		if !r.canRespond(role) {
 			v["blocked"] = true
 		}
 	}

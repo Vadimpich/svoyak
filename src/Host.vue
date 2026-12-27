@@ -22,7 +22,8 @@ import {
   Trash2,
 } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
-import { event as special, target, modes } from "./events";
+import { event as special, respondent, modes, caption } from "./events";
+import EventLauncher from "./EventLauncher.vue";
 import EventPanel from "./EventPanel.vue";
 import EventResult from "./EventResult.vue";
 import Board from "./Board.vue";
@@ -58,6 +59,10 @@ function adjust(id, sign) {
         {{ s.players.length }} · Счёт
       </button>
     </div>
+    <button v-if="s.demo" class="soft" @click="send('exitDemo')">
+      Выйти из демо
+    </button>
+    <EventLauncher v-if="s.eventLimits" />
     <template v-if="s.phase === 'lobby'">
       <h1>Подготовка</h1>
       <div class="card stack">
@@ -77,8 +82,10 @@ function adjust(id, sign) {
           :aria-expanded="settings"
           @click="settings = !settings"
         >
-          <span>Случайные события</span>{{ s.modes.length }} / 3
-          <Minus v-if="settings" /><Plus v-else />
+          <span>Случайные события</span>{{ s.modes.length }} /
+          {{ Object.keys(modes).length }} <Minus v-if="settings" /><Plus
+            v-else
+          />
         </button>
         <template v-if="settings">
           <button
@@ -124,7 +131,10 @@ function adjust(id, sign) {
     </template>
     <template v-else-if="q">
       <EventResult v-if="special && s.phase === 'answer'" />
-      <h2 v-else-if="special">Дуэль · Отвечает {{ target.Name }}</h2>
+      <h2 v-else-if="special" class="event-caption">{{ caption }}</h2>
+      <small v-if="special?.kind === 'curse' && s.phase === 'buzz'"
+        >Засчитайте ответ, только если выполнено условие.</small
+      >
       <div class="price">
         {{ q.topic }} <b>{{ q.points }}</b>
       </div>
@@ -164,27 +174,51 @@ function adjust(id, sign) {
       >
         Разрешить отвечать
       </button>
+      <div v-if="s.demo && s.phase === 'open'" class="stack">
+        <button
+          v-for="p in special.kind === 'king' ? s.players : [respondent]"
+          :key="p.ID"
+          class="primary"
+          @click="send('buzz', { id: p.ID })"
+        >
+          Ответить за {{ p.Name }}
+        </button>
+      </div>
       <button
         v-if="special && s.phase === 'open'"
         class="soft"
         @click="send('noAnswer')"
       >
-        Нет ответа · −{{ q.points }}
+        {{ special.kind === "bomb" ? "Взорвать бомбу" : "Нет ответа" }}
       </button>
       <p v-else-if="s.phase === 'open'">Ждём нажатия игроков…</p>
       <template v-if="s.phase === 'buzz'"
         ><h2>Отвечает {{ winner.Name }}</h2>
         <div class="actions">
           <button class="good" @click="send('right')">
-            <Check /> Верно +{{ q.points }}
+            <Check /> Верно
+            {{
+              !special || ["pig", "curse"].includes(special.kind)
+                ? "+" + q.points
+                : ""
+            }}
           </button>
           <button class="bad" @click="send('wrong')">
-            <X /> Неверно −{{ q.points }}
+            <X /> Неверно
+            {{
+              !special || ["pig", "curse"].includes(special.kind)
+                ? "−" + q.points
+                : ""
+            }}
           </button>
         </div>
       </template>
       <button v-if="s.phase !== 'answer'" class="soft" @click="send('show')">
-        Показать ответ без баллов
+        {{
+          special?.kind === "chair" && special.pot
+            ? "Завершить и выдать " + special.pot
+            : "Показать ответ без баллов"
+        }}
       </button>
       <button v-else class="primary" @click="send('next')">
         {{ s.played + 1 === s.total ? "К итогам" : "Дальше" }}
