@@ -178,6 +178,7 @@ func socket(w http.ResponseWriter, req *http.Request) {
 		if cmd.Action == "react" {
 			r.react(c.role, cmd.Index, time.Now())
 		} else if err := r.apply(c.role, cmd); err == nil {
+			r.scheduleEvent()
 			r.broadcast()
 		} else if cmd.Action != "buzz" {
 			select {

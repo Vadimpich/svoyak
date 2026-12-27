@@ -1154,3 +1154,99 @@ audio {
     padding-block: 16px;
   }
 }
+.mode-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+}
+.mode-settings button {
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 0.94em;
+  gap: 0.8em;
+  padding: 0.65em 1em;
+  background: var(--surface);
+}
+.mode-settings button[aria-pressed="true"] {
+  background: var(--control);
+}
+.mode-settings button span {
+  flex: 1;
+}
+.mode-settings button small {
+  font-size: 0.84em;
+  font-weight: 650;
+}
+.mode-settings button[aria-pressed="true"] > svg {
+  color: var(--gold);
+}
+.event-panel {
+  margin: auto;
+  width: min(100%, 45em);
+  padding-block: 1.3em;
+  overflow-wrap: anywhere;
+}
+.event-panel p {
+  max-width: 34em;
+}
+.event-title,
+.transfers,
+.reels {
+  display: flex;
+  gap: 0.65em;
+  justify-content: center;
+  align-items: center;
+}
+.event-title > svg {
+  font-size: 2.4em;
+  color: var(--gold);
+}
+.phone .event-title > svg {
+  font-size: 1.55em;
+}
+.event-panel label,
+.phone .event-panel button {
+  width: 100%;
+}
+.event-panel select {
+  border: 0;
+  background: var(--surface);
+  color: white;
+  font: inherit;
+  padding: 0.78em;
+  border-radius: var(--radius-control);
+  width: 100%;
+}
+.bet-preview,
+.event-result {
+  display: grid;
+  gap: 0.45em;
+  text-align: center;
+}
+.bet-preview b,
+.transfers b,
+.event-panel small b {
+  color: var(--gold);
+}
+.transfers {
+  flex-wrap: wrap;
+  font-size: 1.2em;
+}
+.transfers span,
+.reels b {
+  background: var(--surface);
+  padding: 0.55em 0.85em;
+  border-radius: var(--radius-panel);
+}
+.reels b {
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  width: 2em;
+  height: 2em;
+  font-size: 2em;
+  padding: 0;
+}
+.phone > .event-panel {
+  width: min(100%, 420px);
+}

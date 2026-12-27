@@ -22,8 +22,12 @@ import {
   Trash2,
 } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
+import { event as special, target, modes } from "./events";
+import EventPanel from "./EventPanel.vue";
+import EventResult from "./EventResult.vue";
 import Board from "./Board.vue";
 import Editor from "./Editor.vue";
+const settings = ref(false);
 const panel = ref(""),
   delta = ref(100);
 const q = computed(() => s.value.question);
@@ -46,7 +50,11 @@ function adjust(id, sign) {
   <main v-else class="host stack">
     <div class="row">
       <strong>Комната {{ s.code }}</strong>
-      <button class="score-button" @click="panel = 'scores'">
+      <button
+        :disabled="!!special"
+        class="score-button"
+        @click="panel = 'scores'"
+      >
         {{ s.players.length }} · Счёт
       </button>
     </div>
@@ -63,6 +71,33 @@ function adjust(id, sign) {
           Выбрать встроенный банк
         </button>
       </div>
+      <div v-if="s.modes" class="mode-settings">
+        <button
+          class="soft"
+          :aria-expanded="settings"
+          @click="settings = !settings"
+        >
+          <span>Случайные события</span>{{ s.modes.length }} / 3
+          <Minus v-if="settings" /><Plus v-else />
+        </button>
+        <template v-if="settings">
+          <button
+            v-for="(mode, id) in modes"
+            :key="id"
+            :aria-pressed="s.modes.includes(id)"
+            :aria-label="mode.title"
+            @click="send('mode', { id })"
+          >
+            <component :is="mode.icon" /><span
+              >{{ mode.title }}<small>{{ mode.hint }}</small></span
+            >
+            <Check v-if="s.modes.includes(id)" /><Plus v-else />
+          </button>
+          <small v-if="s.total < 3"
+            >Для событий нужно хотя бы три вопроса.</small
+          >
+        </template>
+      </div>
       <h3>Игроки · {{ s.players.length }} / 12</h3>
       <p v-if="!s.players.length">
         Попросите игроков отсканировать QR-код на телевизоре.
@@ -75,6 +110,7 @@ function adjust(id, sign) {
         <Play fill="currentColor" />Начать игру
       </button>
     </template>
+    <EventPanel v-else-if="s.phase === 'event'" :key="special.id" />
     <Board v-else-if="s.phase === 'board'" />
     <template v-else-if="s.phase === 'final'">
       <h1>Итоги игры</h1>
@@ -87,6 +123,8 @@ function adjust(id, sign) {
       </button>
     </template>
     <template v-else-if="q">
+      <EventResult v-if="special && s.phase === 'answer'" />
+      <h2 v-else-if="special">Дуэль · Отвечает {{ target.Name }}</h2>
       <div class="price">
         {{ q.topic }} <b>{{ q.points }}</b>
       </div>
@@ -126,7 +164,14 @@ function adjust(id, sign) {
       >
         Разрешить отвечать
       </button>
-      <p v-if="s.phase === 'open'">Ждём нажатия игроков…</p>
+      <button
+        v-if="special && s.phase === 'open'"
+        class="soft"
+        @click="send('noAnswer')"
+      >
+        Нет ответа · −{{ q.points }}
+      </button>
+      <p v-else-if="s.phase === 'open'">Ждём нажатия игроков…</p>
       <template v-if="s.phase === 'buzz'"
         ><h2>Отвечает {{ winner.Name }}</h2>
         <div class="actions">
@@ -146,7 +191,7 @@ function adjust(id, sign) {
       </button>
     </template>
     <button
-      v-if="!['lobby', 'final'].includes(s.phase)"
+      v-if="!special && !['lobby', 'final'].includes(s.phase)"
       class="plain"
       @click="panel = 'finish'"
     >

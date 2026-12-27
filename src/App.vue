@@ -34,6 +34,9 @@ import {
   status,
   error,
 } from "./session";
+import { event as special, target } from "./events";
+import EventPanel from "./EventPanel.vue";
+import EventResult from "./EventResult.vue";
 import Board from "./Board.vue";
 import Host from "./Host.vue";
 import Avatar from "./Avatar.vue";
@@ -205,6 +208,7 @@ function buzz() {
 const playerInfo = computed(() => {
   if (s.value.phase === "answer")
     return active.value ? "Верно!" : "Правильный ответ";
+  if (special.value && s.value.blocked) return "Отвечает " + target.value.Name;
   if (s.value.blocked) return "Вы уже отвечали";
   return {
     lobby: "Ждём начала игры",
@@ -331,12 +335,14 @@ const playerInfo = computed(() => {
         </div>
       </section>
     </template>
+    <EventPanel v-else-if="player && s.phase === 'event'" :key="special.id" />
     <main v-else-if="player" class="player">
       <div class="score">
         <small>Ваш счёт</small><strong :key="me?.Score">{{ me?.Score }}</strong>
       </div>
       <div class="status" aria-live="polite">
-        <h2>{{ playerInfo }}</h2>
+        <EventResult v-if="special && s.phase === 'answer'" />
+        <h2 v-else>{{ playerInfo }}</h2>
         <p>
           {{
             s.phase === "answer"
@@ -408,6 +414,7 @@ const playerInfo = computed(() => {
           </button>
         </section>
       </main>
+      <EventPanel v-else-if="s.phase === 'event'" :key="special.id" />
       <Board v-else-if="s.phase === 'board'" />
       <main
         v-else
@@ -425,7 +432,8 @@ const playerInfo = computed(() => {
         <template v-if="s.phase === 'answer'"
           ><small>Правильный ответ</small>
           <h1>{{ q.answer }}</h1>
-          <div v-if="winner" class="signal">
+          <EventResult v-if="special" />
+          <div v-else-if="winner" class="signal">
             {{ winner.Name }} +{{ q.points }}
           </div></template
         >
@@ -462,13 +470,15 @@ const playerInfo = computed(() => {
             <Radio v-if="s.phase === 'open'" />{{
               winner
                 ? "Отвечает " + winner.Name
-                : s.phase === "open"
-                  ? "Можно отвечать!"
-                  : video
-                    ? "Смотрите видео"
-                    : q.media && !music
-                      ? "Рассмотрите изображение"
-                      : "Слушайте вопрос"
+                : special
+                  ? "Дуэль · Отвечает " + target.Name
+                  : s.phase === "open"
+                    ? "Можно отвечать!"
+                    : video
+                      ? "Смотрите видео"
+                      : q.media && !music
+                        ? "Рассмотрите изображение"
+                        : "Слушайте вопрос"
             }}
           </div>
         </template>

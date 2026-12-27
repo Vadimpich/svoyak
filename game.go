@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	random "math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,10 +33,14 @@ type Player struct {
 	lastReaction time.Time
 }
 type Command struct {
-	Action, ID          string
-	Index, Delta, Epoch int
+	Action, ID                 string
+	Index, Delta, Epoch, Stake int
 }
 type Room struct {
+	modes                          []string
+	series                         eventSeries
+	event                          *specialEvent
+	eventTimer                     *time.Timer
 	code, tvKey, hostKey, invite   string
 	sessions                       map[string]string
 	clients                        map[*client]bool
@@ -98,6 +104,24 @@ func (r *Room) apply(role string, c Command) error {
 	if c.Epoch != r.epoch {
 		return invalid
 	}
+	if r.phase == "event" {
+		if err := r.eventAction(role, c, time.Now(), random.IntN); err != nil {
+			return err
+		}
+		r.epoch++
+		return nil
+	}
+	if r.event != nil {
+		switch c.Action {
+		case "buzz":
+			if role != r.event.Target {
+				return invalid
+			}
+		case "open", "right", "wrong", "noAnswer", "show", "next", "replay":
+		default:
+			return invalidEvent
+		}
+	}
 	if c.Action == "buzz" {
 		if r.phase != "open" || r.player(role) == nil || r.blocked[role] {
 			return invalid
@@ -111,12 +135,24 @@ func (r *Room) apply(role string, c Command) error {
 		return invalid
 	}
 	switch c.Action {
+	case "mode":
+		if r.phase != "lobby" || !slices.Contains(modeNames, c.ID) {
+			return invalid
+		}
+		if i := slices.Index(r.modes, c.ID); i >= 0 {
+			r.modes = slices.Delete(r.modes, i, i+1)
+		} else {
+			r.modes = append(r.modes, c.ID)
+		}
 	case "start":
 		if r.phase != "lobby" || len(r.bank.Questions) == 0 {
 			return invalid
 		}
 		r.phase = "board"
 		r.round = r.bank.Questions[0].Round
+		if len(r.modes) > 0 {
+			r.planEvents(random.IntN)
+		}
 		r.page = 0
 	case "page":
 		if r.phase != "board" || c.Index < 0 || c.Index >= len(r.pages()) {
@@ -127,19 +163,31 @@ func (r *Room) apply(role string, c Command) error {
 		if r.phase != "board" || c.Index < 0 || c.Index >= len(r.bank.Questions) || r.bank.Questions[c.Index].Round != r.round || r.used[c.Index] {
 			return invalid
 		}
-		r.current = c.Index
-		r.mediaKey = token()
-		r.phase = "reading"
-		r.blocked = map[string]bool{}
-		r.replay++
+		r.startQuestion(c.Index)
 	case "open":
 		if r.phase != "reading" {
 			return invalid
 		}
 		r.phase = "open"
+	case "noAnswer":
+		if r.event == nil || r.phase != "open" {
+			return invalid
+		}
+		r.settleEvent("missed", r.event.Amount)
+		r.phase = "answer"
 	case "right", "wrong":
 		if r.phase != "buzz" {
 			return invalid
+		}
+		if r.event != nil {
+			if c.Action == "right" {
+				r.settleEvent("right", -r.event.Amount)
+			} else {
+				r.settleEvent("wrong", r.event.Amount)
+			}
+			r.winner = ""
+			r.phase = "answer"
+			break
 		}
 		p := r.player(r.winner)
 		points := r.bank.Questions[r.current].Points
@@ -156,27 +204,16 @@ func (r *Room) apply(role string, c Command) error {
 		if r.current < 0 || r.phase == "answer" {
 			return invalid
 		}
+		if r.event != nil {
+			r.settleEvent("void", 0)
+		}
 		r.phase = "answer"
 		r.winner = ""
 	case "next":
 		if r.phase != "answer" {
 			return invalid
 		}
-		r.used[r.current] = true
-		r.current = -1
-		r.winner = ""
-		r.blocked = nil
-		r.phase = "final"
-		for i, q := range r.bank.Questions {
-			if !r.used[i] {
-				if r.round != q.Round {
-					r.page = 0
-				}
-				r.round = q.Round
-				r.phase = "board"
-				break
-			}
-		}
+		r.afterCard()
 	case "replay":
 		if r.current < 0 {
 			return invalid
@@ -225,6 +262,8 @@ func (r *Room) apply(role string, c Command) error {
 		r.phase = "lobby"
 		r.round = ""
 		r.used = map[int]bool{}
+		r.series = eventSeries{}
+		r.event = nil
 		r.blocked = nil
 		for _, p := range r.players {
 			p.Score = 0
@@ -280,6 +319,15 @@ func (r *Room) view(role string) map[string]any {
 		players[i] = *p
 	}
 	v := map[string]any{"role": role, "code": r.code, "phase": r.phase, "players": players, "winner": r.winner, "blocked": r.blocked[role], "epoch": r.epoch, "round": r.round, "host": r.online("host"), "name": r.bank.Name, "total": len(r.bank.Questions), "played": len(r.used), "replay": r.replay}
+	if role == "host" {
+		v["modes"] = append([]string{}, r.modes...)
+	}
+	if r.event != nil {
+		v["event"] = r.eventSnapshot(role)
+		if r.event.Kind == pig && role != r.event.Target {
+			v["blocked"] = true
+		}
+	}
 	if role == "tv" {
 		v["invite"] = r.invite
 		v["base"] = base
@@ -292,6 +340,9 @@ func (r *Room) view(role string) map[string]any {
 	}
 	if r.current >= 0 {
 		q := r.bank.Questions[r.current]
+		if r.event != nil {
+			q.Points = r.event.Amount
+		}
 		if role != "host" && r.phase != "answer" {
 			q.Answer = ""
 		}
