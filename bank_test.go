@@ -27,3 +27,23 @@ func TestImport(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestVideoPackage(t *testing.T) {
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	f, _ := w.Create("content.xml")
+	f.Write([]byte(`<package><rounds><round name="1"><themes><theme name="Тест"><questions><question price="100"><params><param name="question"><item type="video">Тест 1.mp4</item></param></params><right><answer>Круг</answer></right></question></questions></theme></themes></round></rounds></package>`))
+	f, _ = w.Create("Video/Тест%201.mp4")
+	f.Write([]byte("video fixture"))
+	w.Close()
+	b, _, e := parseBank(&buf, "clip.siq")
+	if e != nil || b.validate() != nil || !strings.HasPrefix(b.Questions[0].Media, "data:video/mp4;base64,") {
+		t.Fatal(e, b)
+	}
+	r := newRoom("4291")
+	r.bank = b
+	r.current = 0
+	if !strings.HasPrefix(r.view("tv")["question"].(Question).Media, "/media/video/") {
+		t.Fatal("wrong media type")
+	}
+}

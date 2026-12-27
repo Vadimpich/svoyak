@@ -11,6 +11,8 @@ import {
   FileText,
 } from "lucide-vue-next";
 const emit = defineEmits(["close"]);
+const attaching = ref(false),
+  fileError = ref("");
 const b = ref(null),
   warn = ref(""),
   busy = ref(false),
@@ -27,6 +29,7 @@ const blank = () => ({
 function replace(bank, msg = "") {
   b.value = bank;
   selected.value = 0;
+  fileError.value = "";
   warn.value = msg;
 }
 async function run(fn) {
@@ -110,6 +113,7 @@ function load(e) {
   });
 }
 function add() {
+  fileError.value = "";
   const prev = b.value.questions.at(-1) || blank();
   b.value.questions.push({
     ...blank(),
@@ -124,12 +128,15 @@ function attach(e, q) {
   e.target.value = "";
   if (!file) return;
   if (file.size > 32 * 1024 * 1024) {
-    warn.value = "До 32 МБ на вложение";
+    fileError.value = "До 32 МБ на вложение";
     return;
   }
+  fileError.value = "";
+  attaching.value = true;
   const reader = new FileReader();
+  reader.onloadend = () => (attaching.value = false);
   reader.onload = () => (q.media = reader.result);
-  reader.onerror = () => (warn.value = "Не удалось прочитать файл");
+  reader.onerror = () => (fileError.value = "Не удалось прочитать файл");
   reader.readAsDataURL(file);
 }
 function download() {
@@ -193,7 +200,13 @@ function save() {
           <button class="plain" @click="download"><Download /> JSON</button>
         </div>
         <div class="stack card" v-for="(q, i) in b.questions" :key="i">
-          <button class="summary" @click="selected = selected === i ? -1 : i">
+          <button
+            class="summary"
+            @click="
+              fileError = '';
+              selected = selected === i ? -1 : i;
+            "
+          >
             {{ i + 1 }}. {{ q.topic }} · {{ q.points }}
             {{ !q.answer || (!q.text && !q.media) ? "⚠" : ""
             }}<span>{{ q.text || "Без текста" }}</span>
@@ -213,27 +226,50 @@ function save() {
               :src="q.media"
               controls
             ></audio>
+            <video
+              v-else-if="q.media?.startsWith('data:video')"
+              :src="q.media"
+              controls
+              playsinline
+              class="preview"
+              @error="
+                fileError =
+                  'Браузер не поддерживает это видео. Попробуйте MP4 с H.264.'
+              "
+            ></video>
             <img
               v-else-if="q.media?.startsWith('data:image')"
               :src="q.media"
               class="preview"
             />
-            <button v-if="q.media" class="plain" @click="q.media = ''">
+            <button
+              v-if="q.media"
+              class="plain"
+              @click="
+                q.media = '';
+                fileError = '';
+              "
+            >
               Убрать вложение
             </button>
             <label class="soft file"
-              ><Paperclip /> Аудио или картинка<input
+              ><Paperclip /> Фото, видео или аудио<input
                 type="file"
-                accept="image/png,image/jpeg,image/gif,image/webp,audio/*"
+                accept="image/png,image/jpeg,image/gif,image/webp,audio/*,video/mp4,video/webm,video/quicktime,video/x-m4v"
+                :disabled="attaching"
                 @change="attach($event, q)"
             /></label>
+            <small>Одно вложение до 32 МБ. Для видео лучше MP4 (H.264).</small>
+            <p v-if="fileError" role="alert">{{ fileError }}</p>
             <button class="plain" @click="b.questions.splice(i, 1)">
               <Trash2 /> Удалить вопрос
             </button>
           </template>
         </div>
         <button class="soft" @click="add"><Plus /> Добавить вопрос</button>
-        <button class="primary save" @click="save">Сохранить для игры</button>
+        <button class="primary save" :disabled="attaching" @click="save">
+          Сохранить для игры
+        </button>
       </template>
     </template>
   </main>

@@ -22,6 +22,7 @@ import {
   UsersRound,
   Trash2,
 } from "lucide-vue-next";
+import Avatar from "./Avatar.vue";
 import Board from "./Board.vue";
 import Editor from "./Editor.vue";
 const panel = ref(""),
@@ -68,7 +69,7 @@ function adjust(id, sign) {
         Попросите игроков отсканировать QR-код на телевизоре.
       </p>
       <div v-for="p in s.players" class="row" :key="p.ID">
-        <strong>{{ p.Name }}</strong
+        <Avatar :player="p" /><strong>{{ p.Name }}</strong
         ><span>{{ p.Online ? "В игре" : "Нет связи" }}</span>
       </div>
       <button class="primary" @click="send('start')">
@@ -79,7 +80,7 @@ function adjust(id, sign) {
     <template v-else-if="s.phase === 'final'">
       <h1>Итоги игры</h1>
       <div v-for="p in ranking" :key="p.ID" class="row card">
-        <strong>{{ p.Name }}</strong
+        <Avatar :player="p" /><strong>{{ p.Name }}</strong
         ><b>{{ p.Score }}</b>
       </div>
       <button class="primary" @click="send('reset')">
@@ -90,10 +91,20 @@ function adjust(id, sign) {
       <div class="price">
         {{ q.topic }} <b>{{ q.points }}</b>
       </div>
-      <h2>{{ q.text }}</h2>
+      <h2 v-if="q.text">{{ q.text }}</h2>
+      <video
+        v-if="q.media?.startsWith('/media/video/')"
+        :src="q.media"
+        muted
+        playsinline
+        controls
+        class="preview"
+        preload="metadata"
+      ></video>
       <button
         v-if="
-          q.media?.startsWith('/media/audio/') &&
+          (q.media?.startsWith('/media/audio/') ||
+            q.media?.startsWith('/media/video/')) &&
           ['reading', 'open'].includes(s.phase)
         "
         class="soft"
@@ -172,7 +183,7 @@ function adjust(id, sign) {
               max="100000"
           /></label>
           <div v-for="p in s.players" :key="p.ID" class="row">
-            <strong>{{ p.Name }} · {{ p.Score }}</strong>
+            <Avatar :player="p" /><strong>{{ p.Name }} · {{ p.Score }}</strong>
             <button class="icon" aria-label="Вычесть" @click="adjust(p.ID, -1)">
               <Minus />
             </button>

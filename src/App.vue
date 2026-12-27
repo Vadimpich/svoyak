@@ -19,6 +19,7 @@ import {
   Radio,
   Play,
   Monitor,
+  Pencil,
 } from "lucide-vue-next";
 import {
   state as s,
@@ -30,11 +31,39 @@ import {
   winner,
   me,
   ranking,
+  uploadPhoto,
   status,
   error,
 } from "./session";
 import Board from "./Board.vue";
 import Host from "./Host.vue";
+import Avatar from "./Avatar.vue";
+import PhotoPicker from "./PhotoPicker.vue";
+import Reactions from "./Reactions.vue";
+const draftPhoto = ref(null),
+  preparing = ref(false),
+  saving = ref(false);
+async function savePhoto(blob) {
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await uploadPhoto(blob);
+    modal.value = "";
+  } catch (e) {
+    error.value = e.message || "Не удалось сохранить фото";
+  } finally {
+    saving.value = false;
+  }
+}
+watch(
+  () => me.value?.ID,
+  (id) => {
+    if (id && draftPhoto.value) {
+      savePhoto(draftPhoto.value);
+      draftPhoto.value = null;
+    }
+  },
+);
 const name = ref(""),
   modal = ref(""),
   full = ref(false),
@@ -50,6 +79,10 @@ const hostLink = computed(
 const qr = (url) => "/qr?link=" + encodeURIComponent(url);
 const q = computed(() => s.value?.question);
 const music = computed(() => q.value?.media?.startsWith("/media/audio/"));
+const video = computed(() => q.value?.media?.startsWith("/media/video/"));
+const clip = ref(null),
+  mediaProblem = ref(false);
+const playback = () => (video.value ? clip.value : audio.value);
 const ready = computed(
   () =>
     s.value?.phase === "open" && !s.value.blocked && status.value === "online",
@@ -86,10 +119,10 @@ function beep() {
 }
 async function play() {
   try {
-    await audio.value.play();
+    await playback().play();
     needsPlay.value = false;
-  } catch {
-    needsPlay.value = true;
+  } catch (e) {
+    if (e.name !== "AbortError") needsPlay.value = true;
   }
 }
 watch(
@@ -99,17 +132,23 @@ watch(
     if (p === "buzz" && old) beep();
     if (p === "buzz" || p === "answer" || !q.value) {
       audio.value?.pause();
+      clip.value?.pause();
       needsPlay.value = false;
     }
-    if (old === "buzz" && p === "open" && music.value) play();
+    if (old === "buzz" && p === "open" && (music.value || video.value)) play();
   },
 );
 watch(
   () => s.value?.replay,
   async () => {
-    if (!tv || !music.value) return;
+    if (!tv) return;
+    mediaProblem.value = false;
+    needsPlay.value = false;
+    if (!music.value && !video.value) return;
     await nextTick();
-    audio.value.src = q.value.media;
+    const element = playback();
+    if (!element || !q.value?.media) return;
+    element.src = q.value.media;
     if (!["buzz", "answer"].includes(s.value.phase)) play();
   },
 );
@@ -212,12 +251,24 @@ const playerInfo = computed(() => {
           <Minimize v-if="full" /><Maximize v-else />
         </button>
       </nav>
-      <span v-else-if="s" class="badge"
-        ><span class="dot"></span
-        >{{ role === "host" ? "Ведущий" : me?.Name }}</span
+      <button
+        v-else-if="me"
+        class="badge profile"
+        @click="modal = 'profile'"
+        aria-label="Изменить фото"
       >
+        <Avatar :player="me" /><span>{{ me.Name }}</span
+        ><Pencil />
+      </button>
+      <span v-else-if="s" class="badge"><span class="dot"></span>Ведущий</span>
     </header>
-    <audio v-if="tv" ref="audio" :muted="muted" playsinline></audio>
+    <audio
+      v-if="tv"
+      ref="audio"
+      @error="music && (mediaProblem = true)"
+      :muted="muted"
+      playsinline
+    ></audio>
     <div
       v-if="status === 'retry' || (status === 'connecting' && s)"
       class="toast"
@@ -232,8 +283,11 @@ const playerInfo = computed(() => {
       class="join stack"
       @submit.prevent="connect(name)"
     >
-      <img src="/yak.png" alt="" />
       <h1>Вход в игру</h1>
+      <PhotoPicker
+        @change="(blob) => (draftPhoto = blob)"
+        @busy="(v) => (preparing = v)"
+      />
       <label
         >Код комнаты<input
           v-model="code"
@@ -250,7 +304,7 @@ const playerInfo = computed(() => {
           placeholder="Введите имя"
           required
       /></label>
-      <button class="primary" :disabled="status !== 'idle'">
+      <button class="primary" :disabled="status !== 'idle' || preparing">
         Присоединиться <ArrowRight />
       </button>
       <button type="button" class="plain" @click="go('tv')">
@@ -274,7 +328,7 @@ const playerInfo = computed(() => {
             <Trophy v-if="p.Score === ranking[0].Score" /><span v-else>{{
               ranking.findIndex((x) => x.Score === p.Score) + 1
             }}</span
-            ><strong>{{ p.Name }}</strong
+            ><Avatar :player="p" /><strong>{{ p.Name }}</strong
             ><b>{{ p.Score }}</b>
           </div>
         </div>
@@ -368,6 +422,11 @@ const playerInfo = computed(() => {
       <main
         v-else
         class="question center"
+        :class="{
+          visual:
+            (video || q.media?.startsWith('/media/image/')) &&
+            s.phase !== 'answer',
+        }"
         :key="s.phase === 'answer' ? 'answer' : 'ask'"
       >
         <div class="price">
@@ -381,23 +440,45 @@ const playerInfo = computed(() => {
           </div></template
         >
         <template v-else>
+          <video
+            v-if="video"
+            ref="clip"
+            playsinline
+            :muted="muted"
+            @error="mediaProblem = true"
+            aria-label="Видео к вопросу"
+          ></video>
           <img
-            v-if="q.media && !music"
+            v-else-if="q.media && !music"
+            @error="mediaProblem = true"
             :src="q.media"
             alt="Иллюстрация к вопросу"
           />
-          <button v-if="music && needsPlay" class="primary" @click="play">
+          <p v-if="mediaProblem" role="alert">
+            Браузер не смог открыть вложение
+          </p>
+          <button
+            v-else-if="(music || video) && needsPlay"
+            class="primary"
+            @click="play"
+          >
             <Play />Воспроизвести
           </button>
           <Music2 v-else-if="music" :size="72" />
-          <h1 :class="{ long: q.text.length > 130 }">{{ q.text }}</h1>
+          <h1 v-if="q.text" :class="{ long: q.text.length > 130 }">
+            {{ q.text }}
+          </h1>
           <div class="signal" :class="{ live: s.phase === 'open' }">
             <Radio v-if="s.phase === 'open'" />{{
               winner
                 ? "Отвечает " + winner.Name
                 : s.phase === "open"
                   ? "Можно отвечать!"
-                  : "Слушайте вопрос"
+                  : video
+                    ? "Смотрите видео"
+                    : q.media && !music
+                      ? "Рассмотрите изображение"
+                      : "Слушайте вопрос"
             }}
           </div>
         </template>
@@ -413,16 +494,11 @@ const playerInfo = computed(() => {
         <div v-else class="roster">
           <div
             class="person"
-            v-for="(p, i) in s.players"
+            v-for="p in s.players"
             :key="p.ID"
             :class="{ offline: !p.Online, chosen: p.ID === s.winner }"
           >
-            <span
-              :style="{
-                background: 'hsl(' + ((i * 71 + 248) % 360) + ' 73% 55%)',
-              }"
-              >{{ p.Name[0] }}</span
-            >
+            <Avatar :player="p" />
             <div class="nickname">{{ p.Name }}</div>
             <b v-if="s.phase !== 'lobby'">{{ p.Score }}</b>
           </div>
@@ -432,12 +508,23 @@ const playerInfo = computed(() => {
         </button>
       </footer>
     </template>
+    <Reactions v-if="player && me" />
     <div v-if="modal" class="overlay" @click.self="modal = ''">
       <section class="dialog stack">
         <button class="icon close" aria-label="Закрыть" @click="modal = ''">
           <X />
         </button>
-        <template v-if="modal === 'rules'"
+        <template v-if="modal === 'profile' && me">
+          <h2>Фото игрока</h2>
+          <PhotoPicker
+            v-if="!saving"
+            :current="me.Avatar"
+            @change="savePhoto"
+          />
+          <p v-else>Сохраняем…</p>
+          <p>Фото видно участникам этой комнаты.</p>
+        </template>
+        <template v-else-if="modal === 'rules'"
           ><h2>Как играть</h2>
           <p>Подключите телевизор и телефоны к одной сети Wi-Fi.</p>
           <p>

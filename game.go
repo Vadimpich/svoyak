@@ -22,10 +22,13 @@ type Bank struct {
 	Questions []Question `json:"questions"`
 }
 type Player struct {
-	ID     string
-	Name   string
-	Score  int
-	Online bool
+	ID           string
+	Name         string
+	Score        int
+	Online       bool
+	Avatar       string `json:"Avatar,omitempty"`
+	photo        []byte
+	lastReaction time.Time
 }
 type Command struct {
 	Action, ID          string
@@ -296,7 +299,9 @@ func (r *Room) view(role string) map[string]any {
 			q.Media = ""
 		} else if q.Media != "" {
 			kind := "image"
-			if strings.HasPrefix(q.Media, "data:audio") {
+			if strings.HasPrefix(q.Media, "data:video") {
+				kind = "video"
+			} else if strings.HasPrefix(q.Media, "data:audio") {
 				kind = "audio"
 			}
 			q.Media = "/media/" + kind + "/" + r.code + "/" + r.mediaKey

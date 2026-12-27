@@ -1,4 +1,21 @@
 import { ref, computed, shallowRef } from "vue";
+export const symbols = [
+  { emoji: "👏", label: "Аплодисменты" },
+  { emoji: "🔥", label: "Огонь" },
+  { emoji: "😂", label: "Смешно" },
+  { emoji: "😮", label: "Удивление" },
+  { emoji: "🤔", label: "Задумался" },
+  { emoji: "❤️", label: "Сердце" },
+];
+export const reactions = ref({});
+let sequence = 0;
+function showReaction({ player, reaction }) {
+  const id = ++sequence;
+  reactions.value[player] = { id, index: reaction };
+  setTimeout(() => {
+    if (reactions.value[player]?.id === id) delete reactions.value[player];
+  }, 2600);
+}
 const [route, room, invite] = location.hash.slice(1).split("/");
 export const role =
   route === "host"
@@ -53,6 +70,10 @@ export function connect(name = "") {
     );
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
+    if (data.reaction != null) {
+      showReaction(data);
+      return;
+    }
     if (data.fatal) {
       if (
         ["Комната не найдена", "Ссылка устарела. Подключитесь заново"].includes(
@@ -125,3 +146,12 @@ document.addEventListener("visibilitychange", () => {
     connect(lastName);
   }
 });
+
+export async function uploadPhoto(blob) {
+  const res = await fetch("/avatar/" + code.value, {
+    method: blob ? "POST" : "DELETE",
+    headers: { "X-Player": key },
+    body: blob,
+  });
+  if (!res.ok) throw Error(await res.text());
+}

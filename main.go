@@ -175,7 +175,9 @@ func socket(w http.ResponseWriter, req *http.Request) {
 			mu.Unlock()
 			return
 		}
-		if err := r.apply(c.role, cmd); err == nil {
+		if cmd.Action == "react" {
+			r.react(c.role, cmd.Index, time.Now())
+		} else if err := r.apply(c.role, cmd); err == nil {
 			r.broadcast()
 		} else if cmd.Action != "buzz" {
 			select {
@@ -286,6 +288,9 @@ func main() {
 	base = "http://" + localIP() + ":" + port
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", socket)
+	mux.HandleFunc("POST /avatar/{code}", avatar)
+	mux.HandleFunc("DELETE /avatar/{code}", avatar)
+	mux.HandleFunc("GET /avatar/{code}/{token}", avatar)
 	mux.HandleFunc("GET /media/{kind}/{code}/{key}", serveMedia)
 	mux.HandleFunc("/bank", bankAPI)
 	mux.HandleFunc("POST /import", bankAPI)

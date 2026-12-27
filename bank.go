@@ -35,7 +35,7 @@ func demo() Bank {
 	return b
 }
 
-var mediaRE = regexp.MustCompile(`^data:(image/(png|jpeg|webp|gif)|audio/(mpeg|mp3|wav|x-wav|ogg|mp4|aac|x-m4a|webm|flac));base64,`)
+var mediaRE = regexp.MustCompile(`^data:(video/(mp4|webm|quicktime|x-m4v)|image/(png|jpeg|webp|gif)|audio/(mpeg|mp3|wav|x-wav|ogg|mp4|aac|x-m4a|webm|flac));base64,`)
 
 func (b *Bank) validate() error {
 	if len(b.Questions) < 1 || len(b.Questions) > 1000 {
@@ -175,7 +175,10 @@ func siq(data []byte) (Bank, string, error) {
 	b.Name = p.Name
 	budget := int64(84 << 20)
 	missing := 0
-	kinds := map[string]string{".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".png": "image/png", ".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
+	kinds := map[string]string{
+		".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
+		".aac": "audio/aac", ".flac": "audio/flac", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".png": "image/png", ".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+	}
 	for i, r := range p.Rounds {
 		for _, t := range r.Themes {
 			for j, q := range t.Questions {
@@ -223,7 +226,7 @@ func siq(data []byte) (Bank, string, error) {
 	}
 	warning := "Особые вопросы играются как обычные. Проверьте стоимость и ответы."
 	if missing > 0 {
-		warning += fmt.Sprintf(" Не удалось добавить вложений: %d. Поддерживается одно аудио или изображение на вопрос.", missing)
+		warning += fmt.Sprintf(" Не удалось добавить вложений: %d. На один вопрос можно загрузить одну картинку, аудиозапись или видео.", missing)
 	}
 	return b, warning, nil
 }

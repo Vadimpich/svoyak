@@ -28,7 +28,7 @@ const shot = async (p, n) => {
   const outlined = await p.evaluate(() =>
     [
       ...document.querySelectorAll(
-        "button, .soft, .badge, .card, .result, .dialog, footer, .price, .signal, input, textarea",
+        ".shell, button, .soft, .badge, .card, .result, .dialog, footer, .price, .signal, input, textarea",
       ),
     ]
       .filter((el) => {
@@ -67,9 +67,27 @@ try {
     [b, "Коля"],
   ]) {
     await p.getByPlaceholder("Введите имя").fill(n);
+    if (p === a) {
+      await shot(a, "join");
+      await a.getByLabel("Фото из галереи").setInputFiles("public/yak.png");
+      await a.getByAltText("Фото игрока").waitFor();
+    }
     await click(p, "Присоединиться");
     await p.locator(".buzzer").waitFor();
   }
+  const avatar = tv.locator(".roster .avatar img");
+  await avatar.waitFor();
+  const initialURL = await avatar.getAttribute("src");
+  await a.reload();
+  await a.locator(".profile img").waitFor();
+  await a.getByLabel("Изменить фото").click();
+  await a.getByLabel("Фото из галереи").setInputFiles("public/win.png");
+  await tv.waitForFunction(
+    (url) =>
+      document.querySelector(".roster .avatar img")?.getAttribute("src") !==
+      url,
+    initialURL,
+  );
   await shot(host, "host");
   await shot(tv, "players");
   await click(host, "Начать игру");
@@ -81,6 +99,21 @@ try {
   await Promise.all([ready(a), ready(b)]);
   await shot(a, "player");
   await shot(tv, "question");
+  await a.getByLabel("Огонь", { exact: true }).tap();
+  const bubble = tv
+    .locator(".person")
+    .filter({ hasText: "Маша" })
+    .locator(".reaction");
+  await bubble.waitFor();
+  assert.equal(await bubble.textContent(), "🔥");
+  await tv.waitForFunction(
+    () =>
+      Number(getComputedStyle(document.querySelector(".reaction")).opacity) ===
+      1,
+  );
+  await tv.screenshot({ path: "output/reaction.png" });
+  await ready(a);
+  await ready(b);
   await Promise.all(
     [a, b].map((p) => p.locator(".buzzer").dispatchEvent("pointerdown")),
   );
@@ -99,6 +132,7 @@ try {
   await second.getByText("Верно!").waitFor();
   assert.equal(await second.locator(".score strong").innerText(), "100");
   await click(host, "Дальше");
+  await bubble.waitFor({ state: "detached" });
   await host.locator(".used").waitFor();
   await click(host, "Завершить игру");
   await click(host, "Завершить");
@@ -201,6 +235,83 @@ try {
   await click(host, "К итогам");
   await tv.getByText("Итоги игры").waitFor();
   await shot(tv, "ranking");
+  await a.getByLabel("Изменить фото").click();
+  await a.getByLabel("Удалить фото").click();
+  await tv.locator(".result .avatar img").waitFor({ state: "detached" });
+  await click(host, "Играть ещё раз");
+  await click(host, "Изменить или загрузить");
+  await click(host, "Новый банк");
+  // Produce a short, silent browser-native WebM test fixture in memory.
+  const movie = await tv.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 480;
+    canvas.height = 270;
+    const ctx = canvas.getContext("2d");
+    const stream = canvas.captureStream(12);
+    const rec = new MediaRecorder(stream, {
+      mimeType: "video/webm;codecs=vp8",
+    });
+    const chunks = [];
+    rec.ondataavailable = (event) => chunks.push(event.data);
+    const done = new Promise((resolve) => (rec.onstop = resolve));
+    rec.start();
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = "#147897";
+      ctx.fillRect(0, 0, 480, 270);
+      ctx.fillStyle = "#ffda46";
+      ctx.beginPath();
+      ctx.arc(190 + Math.sin(i / 5) * 65, 135, 62, 0, Math.PI * 2);
+      ctx.fill();
+      await new Promise((resolve) => setTimeout(resolve, 85));
+    }
+    rec.stop();
+    await done;
+    stream.getTracks().forEach((t) => t.stop());
+    return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
+  });
+  await host
+    .getByLabel("Вопрос", { exact: true })
+    .fill("Какая фигура движется?");
+  await host.getByLabel("Ответ", { exact: true }).fill("Круг");
+  await host.locator('input[accept*="video"]').setInputFiles({
+    name: "circle.webm",
+    mimeType: "video/webm",
+    buffer: Buffer.from(movie),
+  });
+  await host.locator("video").waitFor();
+  await click(host, "Добавить вопрос");
+  await host.getByLabel("Вопрос", { exact: true }).fill("Кто на картинке?");
+  await host.getByLabel("Ответ", { exact: true }).fill("Як");
+  await host.locator('input[accept*="video"]').setInputFiles("public/yak.png");
+  await host.locator(".preview").waitFor();
+  await click(host, "Сохранить для игры");
+  await click(host, "Начать игру");
+  await click(host, "100");
+  const playing = () =>
+    tv.waitForFunction(() => {
+      const v = document.querySelector("video");
+      return v?.currentTime > 0 && !v.paused;
+    });
+  await playing();
+  await shot(tv, "video");
+  await click(host, "Разрешить отвечать");
+  await a.locator(".buzzer").tap();
+  await host.locator(".bad").waitFor();
+  await tv.waitForFunction(() => document.querySelector("video").paused);
+  await host.locator(".bad").click();
+  await playing();
+  await click(host, "Повторить на ТВ");
+  await tv.waitForFunction(
+    () => document.querySelector("video").currentTime < 0.5,
+  );
+  await playing();
+  await click(host, "Показать ответ без баллов");
+  await click(host, "Дальше");
+  await click(host, "200");
+  await tv.waitForFunction(
+    () => document.querySelector(".question img")?.naturalWidth > 0,
+  );
+  await shot(tv, "image");
   assert.deepEqual(errors, []);
   console.log("PASS");
 } finally {

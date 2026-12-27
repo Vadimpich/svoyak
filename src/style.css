@@ -8,7 +8,9 @@
     sans-serif;
   --gold: #ffda46;
   --muted: #c5bde6;
+  --canvas: #1c1348;
   --surface: #352760;
+  --control: #48377d;
   --heading: "Montserrat Variable", sans-serif;
   color-scheme: dark;
 }
@@ -117,15 +119,7 @@ b {
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(
-      ellipse at 30% 46%,
-      #5534b9 0%,
-      #382181 27%,
-      transparent 59%
-    ),
-    radial-gradient(ellipse at 84% 100%, #34248c, transparent 58%),
-    linear-gradient(115deg, #231153, #140e3d 77%);
+  background: var(--canvas);
   overflow: hidden;
 }
 .sky {
@@ -140,27 +134,6 @@ b {
   background: #f4e3ff;
   aspect-ratio: 1;
   border-radius: 50%;
-  box-shadow: 0 0 7px 1px #d5c7ff70;
-}
-.sky:before,
-.sky:after {
-  content: "";
-  position: absolute;
-  bottom: -38vw;
-  left: -18vw;
-  width: 120vw;
-  height: 52vw;
-  transform: rotate(12deg);
-  border-radius: 50%;
-  border: 1px solid #b099ff24;
-  box-shadow:
-    0 0 0 3vw #7761e60d,
-    0 0 0 8vw #7761e609;
-}
-.sky:after {
-  left: 60vw;
-  bottom: 40%;
-  transform: rotate(-50deg);
 }
 .tv {
   padding: 4.5vh 5.3vw 5vh;
@@ -214,7 +187,7 @@ header {
 .icon,
 .invite,
 .badge {
-  background: #48377d;
+  background: var(--control);
   min-height: 2.85em;
   padding: 0.6em 1.15em;
   border-radius: 1em;
@@ -274,33 +247,10 @@ nav .icon,
   margin: auto;
   isolation: isolate;
 }
-.mascot:before {
-  content: "";
-  position: absolute;
-  inset: -25%;
-  background: repeating-conic-gradient(
-    from 6deg,
-    #af8bff21 0deg 8deg,
-    transparent 10deg 22deg
-  );
-  mask-image: radial-gradient(black 15%, transparent 68%);
-  z-index: -2;
-}
-.mascot:after {
-  content: "";
-  position: absolute;
-  bottom: -2%;
-  width: 88%;
-  height: 8%;
-  border-radius: 50%;
-  background: #13073588;
-  filter: blur(13px);
-  z-index: -1;
-}
 .mascot img {
   width: 99%;
   position: relative;
-  filter: drop-shadow(0 1.1em 1.2em #13073255);
+
   animation: pop 0.55s both;
 }
 .orbit {
@@ -309,7 +259,6 @@ nav .icon,
   transform: rotate(-28deg);
   border-radius: 50%;
   border: 2px solid #be97ff5e;
-  box-shadow: inset 0 0 22px #cf99ff20;
 }
 .orbit:before,
 .orbit:after {
@@ -317,17 +266,16 @@ nav .icon,
   position: absolute;
   width: 3.5%;
   aspect-ratio: 1;
-  background: radial-gradient(circle at 30% 30%, #ffc3fb, #ce40ed 60%, #6724ce);
+  background: #d780f4;
   border-radius: 50%;
   top: 13%;
   left: 13%;
-  box-shadow: 0 0 18px #ff71fd;
 }
 .orbit:after {
   left: 89%;
   top: 72%;
   width: 5%;
-  background: radial-gradient(circle at 30% 30%, #fff5b0, #ffb932 60%, #fc711a);
+  background: #ffb932;
   box-shadow: none;
 }
 .spark {
@@ -492,7 +440,7 @@ footer {
 .roster-head span {
   font-size: 0.77em;
   padding: 0.3em 0.66em;
-  background: #48377d;
+  background: var(--control);
   color: #d9d1ff;
   border-radius: 2em;
 }
@@ -529,7 +477,10 @@ footer {
   overflow-wrap: anywhere;
   animation: pop 0.3s ease-out both;
 }
-.person span {
+.avatar {
+  position: relative;
+  color: white;
+  font-weight: 900;
   width: 2em;
   height: 2em;
   border-radius: 50%;
@@ -697,7 +648,7 @@ section.board {
   gap: 5vw;
   padding: 1em 0;
 }
-.results img {
+.results > img {
   width: min(44vw, 65vh);
   animation: pop 0.55s both;
 }
@@ -725,9 +676,6 @@ section.board {
   max-width: 100%;
   padding: max(22px, env(safe-area-inset-top)) 20px
     max(34px, env(safe-area-inset-bottom));
-  background:
-    radial-gradient(ellipse at 45% 45%, #452897, transparent 65%),
-    linear-gradient(140deg, #221352, #130d37);
 }
 .phone > header,
 .phone > main,
@@ -754,11 +702,9 @@ section.board {
   max-width: 400px;
   padding-top: 1.5em;
 }
-.join img {
-  width: min(48vw, 25vh);
-}
+
 .join label,
-.join button {
+.join > button {
   width: 100%;
 }
 label {
@@ -770,7 +716,7 @@ label {
 }
 input,
 textarea {
-  background: #211744;
+  background: #271d54;
   border: 0;
   outline: none;
   border-radius: 0.75em;
@@ -886,8 +832,8 @@ audio {
 }
 .player {
   justify-content: space-evenly;
-  gap: 1.55em;
-  padding-top: 1.5em;
+  gap: clamp(0.55em, 1.9vh, 1.25em);
+  padding: 1em 0;
 }
 .score strong {
   display: block;
@@ -904,7 +850,7 @@ audio {
 .buzzer {
   position: relative;
   border-radius: 50%;
-  width: min(68vw, 34vh, 330px);
+  width: min(68vw, 32svh, 330px);
   aspect-ratio: 1;
   display: flex;
   flex-direction: column;
@@ -1024,7 +970,7 @@ audio {
     gap: 3vw;
     width: 100%;
   }
-  .tv .results.many img {
+  .tv .results.many > img {
     width: 30vw;
   }
   .tv .many .stack {
@@ -1096,4 +1042,211 @@ audio {
 }
 .tv .board:has(.paging) .topic button {
   min-height: calc(40vh / var(--rows));
+}
+.avatar img,
+.photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+.photo-picker {
+  display: flex;
+  gap: 0.55em;
+  align-items: center;
+  width: 100%;
+  background: var(--surface);
+  padding: 0.75em;
+  border-radius: 1.35em;
+}
+.photo-picker .photo-label {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  gap: 0.95em;
+  font-weight: 850;
+  font-size: 1.08em;
+}
+.photo-label small {
+  font-size: 0.77em;
+  font-weight: 650;
+  margin-top: 0.18em;
+}
+.photo-picker .file input {
+  height: 100%;
+}
+.photo-preview {
+  width: 3.75em;
+  height: 3.75em;
+  position: relative;
+  border-radius: 50%;
+  background: var(--control);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.photo-preview svg {
+  width: 1.6em;
+  height: 1.6em;
+  color: var(--gold);
+}
+.dialog .photo-picker {
+  background: var(--canvas);
+}
+.profile {
+  padding: 0.34em 0.92em 0.34em 0.36em;
+  gap: 0.65em;
+}
+.profile .avatar {
+  width: 2.35em;
+  height: 2.35em;
+}
+.profile span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile svg {
+  width: 1em;
+  height: 1em;
+  color: var(--muted);
+}
+.result .avatar {
+  width: 1.7em;
+  height: 1.7em;
+}
+.result {
+  gap: 0.6em;
+  padding: 0.5em 0.9em;
+}
+.person .avatar {
+  width: 2.28em;
+  height: 2.28em;
+}
+.crowd .person .avatar {
+  width: 2em;
+  height: 2em;
+}
+.reaction-panel {
+  width: min(100%, 405px);
+  margin: 0 auto;
+}
+.reaction-panel small {
+  justify-content: center;
+  margin-bottom: 0.6em;
+  font-size: 0.86em;
+}
+.emotes {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: clamp(3px, 1.55vw, 10px);
+}
+.emotes button {
+  font-size: clamp(21px, 6.6vw, 32px);
+  border-radius: 50%;
+  background: var(--surface);
+  width: 100%;
+  aspect-ratio: 1;
+  line-height: 1;
+}
+.emotes button.sent {
+  background: var(--control);
+  animation: pulse 0.35s ease-out;
+}
+.emotes button:disabled:not(.sent) {
+  opacity: 0.6;
+}
+.avatar .reaction {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 95%;
+  transform: translateX(-50%);
+  background: #fff;
+  line-height: 1;
+  min-width: 1.6em;
+  height: 1.55em;
+  border-radius: 1em;
+  font-size: 1.95em;
+  animation: react 2.6s ease both;
+  pointer-events: none;
+}
+.reaction:after {
+  content: "";
+  position: absolute;
+  top: 97%;
+  border: 0.17em solid transparent;
+  border-top-color: white;
+}
+.crowd .avatar .reaction,
+.results .avatar .reaction {
+  bottom: 22%;
+  left: 0%;
+  font-size: 1.35em;
+}
+@keyframes react {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 0.4em) scale(0.5);
+  }
+  9% {
+    opacity: 1;
+    transform: translate(-50%, -0.12em) scale(1.1);
+  }
+  17%,
+  88% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+.question.visual {
+  gap: 1.4vh;
+  padding: 1.6vh 0;
+}
+.question.visual video,
+.question.visual img {
+  max-height: 34vh;
+  max-width: 90%;
+  object-fit: contain;
+  border-radius: 0.9em;
+}
+.question.visual h1 {
+  font-size: min(2.8vw, 4.6vh);
+  max-width: 32em;
+}
+.question.visual h1.long {
+  font-size: min(2vw, 3.3vh);
+}
+.question.visual:has(h1.long) :is(video, img) {
+  max-height: 26vh;
+}
+.question.visual:not(:has(h1)) :is(video, img) {
+  max-height: 42vh;
+}
+.phone .dialog .row:has(.avatar) {
+  gap: 0.4em;
+}
+@media (max-height: 700px) {
+  .player {
+    gap: 0.5em;
+    padding: 0.75em 0;
+  }
+  .player .score strong {
+    font-size: 2.8em;
+  }
+  .player .status h2 {
+    font-size: 1.35em;
+  }
+  .player .buzzer {
+    width: min(58vw, 29svh);
+  }
+  .phone {
+    padding-block: 16px;
+  }
 }
