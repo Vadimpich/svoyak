@@ -482,17 +482,21 @@ footer {
 section.board {
   padding: 1em 0;
 }
-.board > h2 {
+.round-heading h2 {
   text-align: center;
   overflow-wrap: anywhere;
+}
+.tv .round-heading h2 {
+  grid-column: 2 / -1;
 }
 .grid {
   display: grid;
   gap: 0.55em;
 }
+.tv .round-heading,
 .topic {
   display: grid;
-  grid-template-columns: 1.75fr repeat(var(--cols), minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.75fr) repeat(var(--cols), minmax(0, 1fr));
   align-items: stretch;
   gap: 0.55em;
 }
@@ -843,6 +847,7 @@ audio {
     font-size: 3.3vw;
     min-height: 50px;
   }
+  .tv .round-heading,
   .topic {
     gap: 4px;
   }

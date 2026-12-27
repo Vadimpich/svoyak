@@ -186,9 +186,24 @@ try {
     const round = board.getByRole("heading", { name: "Раунд 1", exact: true });
     await round.waitFor();
     assert.doesNotMatch(await board.innerText(), /сыграно/i);
-    assert.equal(
-      await round.evaluate((el) => getComputedStyle(el).textAlign),
-      "center",
+    const offset = await board.evaluate(async (el) => {
+      await document.fonts.ready;
+      await Promise.all(
+        el.getAnimations({ subtree: true }).map((a) => a.finished),
+      );
+      const title = document.createRange();
+      title.selectNodeContents(el.querySelector("h2"));
+      const { left, right } = title.getBoundingClientRect();
+      const cards = [...el.querySelectorAll(".topic button")].map((card) =>
+        card.getBoundingClientRect(),
+      );
+      const first = Math.min(...cards.map((card) => card.left));
+      const last = Math.max(...cards.map((card) => card.right));
+      return (left + right - first - last) / 2;
+    });
+    assert.ok(
+      Math.abs(offset) < 1,
+      "Заголовок раунда смещён от центра карточек",
     );
   }
   await shot(tv, "board");

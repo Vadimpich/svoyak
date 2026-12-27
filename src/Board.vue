@@ -13,8 +13,14 @@ const rows = computed(() => {
 const cols = computed(() => Math.max(...rows.value.map((r) => r[1].length)));
 </script>
 <template>
-  <section class="board" :class="{ dense: rows.length > 6 }">
-    <h2>{{ s.round }}</h2>
+  <section
+    class="board"
+    :class="{ dense: rows.length > 6 }"
+    :style="{ '--cols': cols }"
+  >
+    <div class="round-heading">
+      <h2>{{ s.round }}</h2>
+    </div>
     <div class="row paging" v-if="s.pages > 1">
       <button
         v-if="role === 'host'"
@@ -36,11 +42,7 @@ const cols = computed(() => Math.max(...rows.value.map((r) => r[1].length)));
         <ChevronRight />
       </button>
     </div>
-    <div
-      class="grid"
-      :key="s.page"
-      :style="{ '--rows': rows.length, '--cols': cols }"
-    >
+    <div class="grid" :key="s.page" :style="{ '--rows': rows.length }">
       <div class="topic" v-for="([topic, tiles], i) in rows" :key="topic">
         <strong>{{ topic }}</strong>
         <button
