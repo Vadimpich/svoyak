@@ -14,10 +14,7 @@ const cols = computed(() => Math.max(...rows.value.map((r) => r[1].length)));
 </script>
 <template>
   <section class="board" :class="{ dense: rows.length > 6 }">
-    <div class="row">
-      <h2>{{ s.round }}</h2>
-      <span class="muted">{{ s.played }} из {{ s.total }} сыграно</span>
-    </div>
+    <h2>{{ s.round }}</h2>
     <div class="row paging" v-if="s.pages > 1">
       <button
         v-if="role === 'host'"

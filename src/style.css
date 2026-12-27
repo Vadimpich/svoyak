@@ -482,6 +482,10 @@ footer {
 section.board {
   padding: 1em 0;
 }
+.board > h2 {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .grid {
   display: grid;
   gap: 0.55em;

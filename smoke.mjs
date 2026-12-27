@@ -181,6 +181,16 @@ try {
   await shot(tv, "players");
   await click(host, "Начать игру");
   await tv.locator(".topic").first().waitFor();
+  for (const page of [tv, host]) {
+    const board = page.locator("section.board");
+    const round = board.getByRole("heading", { name: "Раунд 1", exact: true });
+    await round.waitFor();
+    assert.doesNotMatch(await board.innerText(), /сыграно/i);
+    assert.equal(
+      await round.evaluate((el) => getComputedStyle(el).textAlign),
+      "center",
+    );
+  }
   await shot(tv, "board");
   for (const [name, heading] of [
     ["Пульт", "Пульт ведущего"],
