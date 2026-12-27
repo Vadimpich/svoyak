@@ -50,6 +50,7 @@ try {
     const mode = await panel.getAttribute("data-event");
     await tv
       .locator('[data-motion="' + mode + '"] .tv-motion canvas:visible')
+      .first()
       .waitFor();
   };
   const respond = async () => {
@@ -117,7 +118,10 @@ try {
       }
     }
     await tv.locator(".event-result").waitFor();
-    await tv.locator("[data-motion] .tv-motion canvas:visible").waitFor();
+    await tv
+      .locator("[data-motion] .tv-motion canvas:visible")
+      .first()
+      .waitFor();
     if (name === "Налоговая") await shot(tv, "tax");
     await h("Дальше");
     await host.locator("section.board").waitFor();

@@ -24,7 +24,7 @@ export function cueFor(room, prev) {
         prev.round !== room.round ||
         (prev.phase === "board" && room.page !== prev.page))
     )
-      return { mode: "intro", duration: 1.35, ...gridData(room.board) };
+      return { mode: "intro", duration: 1.78, ...gridData(room.board) };
     return;
   }
   if (!q) return;
@@ -33,11 +33,11 @@ export function cueFor(room, prev) {
   if (phase === "answer" && room.winner && prev?.phase === "buzz")
     return { mode: "correct", id: room.winner, duration: 1.65 };
   if (phase === "open" && prev?.phase === "buzz")
-    return { mode: "wrong", id: prev.winner, duration: 0.85 };
+    return { mode: "wrong", id: prev.winner, duration: 1.1 };
   if (phase === "reading" && prev?.board && !q.media)
     return {
       mode: "question",
-      duration: 0.95,
+      duration: 1.24,
       ...gridData(prev.board, room.questionIndex, q),
     };
   if (

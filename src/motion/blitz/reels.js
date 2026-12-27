@@ -92,7 +92,7 @@ export function glyph(c, k, x, y, size) {
   c.restore();
 }
 const count = 8,
-  radius = 250,
+  radius = 164,
   arc = TAU / count;
 export function createReels(root) {
   const strip = paint(
@@ -121,7 +121,7 @@ export function createReels(root) {
     const a = (i / 192 - 0.5 / count) * TAU;
     for (let j = 0; j < 2; j++) {
       vertices.push(
-        (j - 0.5) * 214,
+        (j - 0.5) * 151,
         radius * Math.sin(a),
         radius * Math.cos(a),
       );
@@ -138,33 +138,35 @@ export function createReels(root) {
   geo.setIndex(indices);
   const reels = Array.from({ length: 3 }, (_, i) => {
     const mat = new T.ShaderMaterial({
-      uniforms: { map: { value: strip }, blur: { value: 0 } },
-      transparent: true,
-      depthWrite: false,
-      depthTest: false,
+      uniforms: {
+        phase: { value: 0 },
+        map: { value: strip },
+        blur: { value: 0 },
+      },
+
       vertexShader: `
-       varying vec2 tex;varying float height;
-       void main(){vec4 w=modelMatrix*vec4(position,1.);tex=uv;height=w.y-72.;
+       varying vec2 tex;varying float height;uniform float phase;
+       void main(){vec4 w=modelMatrix*vec4(position,1.);tex=uv;height=(dot(position,vec3(0.,cos(phase),-sin(phase))));
         gl_Position=projectionMatrix*viewMatrix*w;}
      `,
       fragmentShader: `
        uniform sampler2D map;uniform float blur;
        varying vec2 tex;varying float height;
        void main(){
-        float y=abs(height)/112.;
+        float y=abs(height)/99.;
         if(y>1.) discard;
-        vec2 step0=vec2(0.,blur*.0045);
+        vec2 step0=vec2(0.,blur*.01);
         vec3 col=texture2D(map,tex).rgb*.4;
         col+=(texture2D(map,tex-step0).rgb+texture2D(map,tex+step0).rgb)*.22;
         col+=(texture2D(map,tex-step0*2.).rgb+texture2D(map,tex+step0*2.).rgb)*.08;
-        col*=1.-.78*pow(y,2.1);
-        col+=vec3(.16)*exp(-abs(height-78.)*.22);
+        col*=1.-.84*pow(y,2.1);
+        col+=vec3(.23)*exp(-abs(height-62.)*.22);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
        }`,
     });
-    const wheel = mesh(root, geo, mat, -236 + (i - 1) * 226, 72, -radius);
-    wheel.renderOrder = -18;
+    const wheel = mesh(root, geo, mat, (i - 1) * 161, 17, 1);
+
     return wheel;
   });
   return {
@@ -173,10 +175,11 @@ export function createReels(root) {
         wheel.rotation.x = result
           ? reelTurn(i, result.from[i], result.reels[i], t)
           : symbols[i] * arc;
+        wheel.material.uniforms.phase.value = wheel.rotation.x;
         wheel.material.uniforms.blur.value = result
           ? Math.min(
               1,
-              Math.max(0, Math.min(t - 0.08 - i * 0.07, stops[i] - t) * 4),
+              Math.max(0, Math.min(t - 0.35 - i * 0.055, stops[i] - t) * 4),
             )
           : 0;
       });

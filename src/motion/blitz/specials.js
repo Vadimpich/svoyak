@@ -187,32 +187,37 @@ export function surprise(scene) {
     -186,
     12,
   );
-  return (mode, t) => {
+  return (mode, t, clock, stage) => {
     root.visible = mode === "cat";
     if (!root.visible) return;
-    const rise = pop(t, 0.54, 1.06, 1.35),
-      shake = 1 - smooth(t, 0.54, 0.76);
-    sack.rotation.z = shake * Math.sin(t * 37) * 0.13;
-    sack.scale.set(
-      1 + 0.11 * shake * Math.sin(29 * t),
-      pop(t, 0, 0.36, 1.65) - shake * 0.07 * Math.sin(29 * t),
-      1,
-    );
-    cat.visible = t > 0.54;
-    cat.position.y = mix(-64, 121, rise) + Math.sin(4 * t) * 6;
-    cat.rotation.z = 0.1 * Math.sin(t * 2.7);
-    cat.rotation.y = 0.18 * Math.sin(t * 3);
-    cat.scale.setScalar(Math.max(0, rise));
-    cat.position.z = -60 + 38 * rise;
+    const waiting = stage === "offer";
+    const tension = Math.sin(PI * smooth(t, 0, 0.54));
+    const swing = waiting
+      ? Math.sin(clock * 4.4) * (0.55 + 0.42 * Math.cos(clock * 2.7))
+      : Math.sin(clock * 4.4) * (1 - smooth(t, 0, 0.6));
+    const rise = pop(t, 0.39, 1.37, 1.27);
+    sack.rotation.z = 0.057 * swing - 0.086 * tension;
+    sack.scale.set(1 + 0.108 * tension, 1 - 0.21 * tension + 0.02 * swing, 1);
+    sack.position.y =
+      -72 - 23 * tension + 6 * Math.sin(PI * smooth(t, 0.46, 1.04));
+    root.rotation.y = 0.14 * Math.sin(clock * 1.72);
+    cat.visible = t > 0.39;
+    cat.position.y = mix(-58, 113, rise) + Math.sin(clock * 2.56) * 5;
+    cat.rotation.z = 0.082 * Math.sin(t * 2.54) - 0.23 * (1 - rise);
+    cat.rotation.y = 0.23 * Math.sin(t * 2.14);
+    cat.scale.setScalar(0.6 + 0.4 * rise);
+    cat.position.z = -86 + 64 * rise;
     eyes.forEach(
       (e) =>
-        (e.scale.y = 1 - 0.961 * Math.pow(Math.max(Math.cos(3.47 * t), 0), 94)),
+        (e.scale.y = 1 - 0.945 * Math.pow(Math.max(Math.cos(2.8 * t), 0), 52)),
     );
     paws.forEach((p, i) => {
-      p.visible = t > 0.72;
-      p.position.y = 2 + 21 * pop(t, 0.74, 1.15) + Math.sin(4 * t + i) * 3;
+      const lift = pop(t, 0.57 + i * 0.1, 1.32 + i * 0.1, 1.28);
+      p.visible = lift > 0.01;
+      p.scale.y = Math.max(0.01, lift) * 24;
+      p.position.y = 2 + 21 * lift + Math.sin(3 * t + i) * 3;
     });
-    title.scale.setScalar(pop(t, 0.71, 1.21, 1.31));
+    title.scale.setScalar(pop(t, 0.81, 1.58, 0.79));
   };
 }
 function crown(g) {

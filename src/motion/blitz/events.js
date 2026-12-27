@@ -74,16 +74,6 @@ export function reactions(scene, players) {
     metal(lime, 0.24, 0.21),
   );
   const title = panel(root, 1170, 130, () => {}, 0, -151);
-  const strips = Array.from({ length: 24 }, (_, i) =>
-    mesh(
-      root,
-      new T.PlaneGeometry(1, 1),
-      basic(i % 2 ? red : ice, { transparent: true, depthWrite: false }),
-      0,
-      0,
-      215,
-    ),
-  );
   function prepare(mode, d) {
     const p = players[d.player],
       right = mode === "correct";
@@ -150,26 +140,31 @@ export function reactions(scene, players) {
     button.visible = legend.visible = buzz;
     stamp.visible = title.visible = !buzz;
     if (buzz) {
-      button.scale.setScalar(pop(t, 0, 0.49, 2.1));
+      const press = Math.sin(PI * smooth(t, 0.22, 0.68));
+      button.scale.setScalar(pop(t, 0, 0.66, 1.13));
+      face.position.z = 33 - 15 * press;
+      stack[4].position.z = 27 - 15 * press;
+      stack[3].position.z = 11 - 10 * press;
       button.rotation.x =
-        0.22 + 0.63 * (1 - out(t, 0, 0.52)) + 0.054 * Math.sin(t * 2.7);
+        0.18 + 0.56 * (1 - smooth(t, 0, 0.67)) + 0.054 * Math.sin(t * 2.7);
       button.rotation.y = 0.18 * Math.sin(t * 2.4);
       button.position.z = 42 * Math.sin(smooth(t, 0.23, 0.63) * PI);
       legend.position.y = -142 - 54 * (1 - out(t, 0.17, 0.62));
       legend.material.opacity = smooth(t, 0.14, 0.42);
     } else {
-      stamp.scale.setScalar(pop(t, 0, 0.48, 1.9));
+      stamp.scale.setScalar(pop(t, 0, 0.64, 0.92));
       stamp.rotation.z = (bad ? 1 : -1) * 0.86 * (1 - out(t, 0, 0.53));
       stamp.rotation.y =
-        (1 - out(t, 0, 0.61)) * PI * 1.4 + 0.12 * Math.sin(2 * t);
+        (1 - out(t, 0, 0.61)) * PI * 0.64 + 0.12 * Math.sin(2 * t);
       stamp.rotation.x = 0.15 * Math.cos(3 * t);
-      title.scale.setScalar(pop(t, 0.13, 0.55));
+      title.scale.setScalar(pop(t, 0.16, 0.72, 0.9));
       title.position.y = -125 - 35 * (1 - out(t, 0.13, 0.57));
     }
     waves.forEach((o, i) => {
-      const u = (t / 1.76 + i * 0.25) % 1;
+      const u = (t / 2.6 + i * 0.25) % 1;
       o.scale.setScalar(1 + u * 2.6);
-      o.material.opacity = (1 - u) ** 2 * 0.36 * smooth(t, 0, 0.09);
+      o.material.opacity =
+        Math.sin(PI * u) ** 2 * (1 - u) * 0.36 * smooth(t, 0, 0.09);
     });
     spin.rotation.z = 0.21 * t;
     spin.scale.setScalar(pop(t, 0, 0.56));
@@ -178,18 +173,6 @@ export function reactions(scene, players) {
         (i % 3 === 0 ? 1 : 0.4) * (0.64 + 0.37 * Math.sin(t * 5 + i * 2));
       o.material.opacity =
         (i % 3 ? 0.34 : 0.78) * smooth(o.position.y, -195, -132);
-    });
-    strips.forEach((o, i) => {
-      o.visible = bad && t < 0.62;
-      if (!o.visible) return;
-      const n = Math.floor(22 * t);
-      o.position.set(
-        Math.sin(9 * i + n) * 530,
-        Math.cos(i * 25 - n) * 340,
-        196,
-      );
-      o.scale.set(30 + 185 * (1 + Math.cos(i + n)), (i % 5) * 2 + 2, 1);
-      o.material.opacity = 0.61 * (1 - smooth(t, 0.12, 0.58));
     });
   }
   return { prepare, update };
@@ -312,14 +295,14 @@ export function record(scene) {
       obj.scale.y =
         4 +
         amp * (339 - 4.9 * j) * smooth(t, 0.18 + j * 0.009, 0.64 + j * 0.009);
-      obj.rotation.y = 0.27 * Math.sin(t * 0.65);
+      obj.rotation.y = 0.27 * Math.sin(t * 0.58);
       sum += amp / 72;
     });
     g.scale.setScalar(enter * (1 + 0.11 * sum));
     g.position.x = 620 * (1 - out(t, 0, 0.83));
     g.rotation.x = 0.22 + 0.13 * Math.cos(t * 1.9);
     g.rotation.y =
-      -0.34 + 0.19 * Math.sin(t * 1.3) + PI * 2 * (1 - out(t, 0, 0.84));
+      -0.34 + 0.19 * Math.sin(t * 1.3) + PI * 1.2 * (1 - smooth(t, 0, 1.38));
     label.rotation.z = -t * 2.9;
     disc.material.uniforms.time.value = t;
     marks[0].rotation.z = t * 1.71;

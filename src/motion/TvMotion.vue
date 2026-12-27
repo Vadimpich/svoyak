@@ -13,6 +13,7 @@ let roster;
 const strip = ref(),
   frame = ref(),
   events = ref(),
+  objects = ref(),
   quiz = ref(),
   seconds = ref(null);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -106,6 +107,7 @@ function stop() {
   special?.update(null);
   active = null;
   seconds.value = null;
+  root.style.removeProperty("--native-opacity");
   delete root.dataset.motion;
   delete root.dataset.media;
 }
@@ -120,6 +122,12 @@ function render(now) {
   try {
     if (!active) return;
     const t = Math.max(0, (now - start) / 1000);
+    if (active.duration) {
+      const blend = Math.min(1, Math.max(0, (active.duration - t) / 0.26));
+      const opacity = blend * blend * (3 - 2 * blend);
+      frame.value.style.opacity = String(opacity);
+      root.style.setProperty("--native-opacity", String(1 - opacity));
+    }
     if (t >= active.duration) {
       const resume =
         active.mode === "wrong" &&
@@ -184,6 +192,12 @@ function sync(s, prev) {
     cancelAnimationFrame(raf);
     sounds.stop();
     seconds.value = null;
+    const sameEvent =
+      active?.mode === next.mode && e && prev?.event?.id === e.id;
+    next.sceneTime = sameEvent
+      ? (active.sceneTime || 0) +
+        Math.max(0, (performance.now() - start) / 1000)
+      : 0;
     active = next;
     const duration = { opening: 2, spinning: 3, offer: 20, choice: 20 }[
       e?.stage
@@ -193,7 +207,11 @@ function sync(s, prev) {
         ? Math.max(0, duration - e.remainingMs / 1000)
         : 0;
     if (useEvents) {
-      special ??= createEvents(events.value, { width: 1280, onLoss: fallback });
+      special ??= createEvents(events.value, {
+        canvas3d: objects.value,
+        width: 1280,
+        onLoss: fallback,
+      });
       special.update(snapshot(s, next.skip || e));
     } else {
       special?.update(null);
@@ -229,14 +247,18 @@ function sync(s, prev) {
         });
       else sounds.play(next.mode, streaks[player], before[player]);
     }
+    root.style.removeProperty("--native-opacity");
+    frame.value.style.opacity = "1";
     root.dataset.motion = next.mode;
     if (e?.stage === "question") root.dataset.media = "true";
     else delete root.dataset.media;
-    events.value.hidden = !useEvents;
+    events.value.hidden = objects.value.hidden = !useEvents;
     quiz.value.hidden = useEvents;
     layout();
     start = performance.now() - offset * 1000;
     render(performance.now());
+    // Avoid counting the first shader compilation as elapsed animation.
+    if (active && !useEvents && !duration) start = performance.now();
   } catch (error) {
     fallback(error);
   }
@@ -268,6 +290,7 @@ onBeforeUnmount(() => {
 <template>
   <canvas ref="strip" hidden class="roster-fire" aria-hidden="true"></canvas>
   <div ref="frame" class="tv-motion" aria-hidden="true">
+    <canvas ref="objects" hidden></canvas>
     <canvas ref="events" hidden></canvas>
     <canvas ref="quiz" hidden @webglcontextlost="fallback"></canvas>
     <span v-if="seconds !== null">{{ seconds }} с</span>
@@ -317,7 +340,7 @@ onBeforeUnmount(() => {
   display: block;
 }
 .tv[data-motion] > :is(main, section) {
-  opacity: 0 !important;
+  opacity: var(--native-opacity, 0) !important;
   pointer-events: none;
   animation: none;
 }
@@ -344,7 +367,7 @@ onBeforeUnmount(() => {
   opacity: 1 !important;
 }
 .tv[data-motion="intro"] > .board .grid {
-  opacity: 0;
+  opacity: var(--native-opacity, 0);
 }
 .tv[data-motion="intro"] .round-heading,
 .tv[data-motion="intro"] .paging {

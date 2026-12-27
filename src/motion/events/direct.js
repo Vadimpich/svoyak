@@ -161,7 +161,7 @@ export function direct(props, room, time, oldHolder, reduced, studio = false) {
           y,
           0.49 * k,
           step,
-          step === 3 && !reduced ? Math.sin(31 * t) * 3 : 0,
+          step === 3 && !reduced ? Math.sin(8 * t) * 5 : 0,
         );
         break;
     }
@@ -269,13 +269,10 @@ export function direct(props, room, time, oldHolder, reduced, studio = false) {
       if (skipped) x = 736 - 1010 * S(0, 0.84);
       line = A + " выбирает соперника и тему";
     } else if (stage === "challenge") {
-      const a = clamp((t - 0.4) / 1);
+      const a = S(0.27, 1.52);
       x =
-        736 +
-        448 * (a * a) +
-        66 * (1 - (1 - S(1.4, 1.66)) ** 2) -
-        26 * S(1.66, 1.99);
-      p.key.rotation.y = 0.74 + pi * 6 * S(0, 0.4);
+        736 + 448 * a + 66 * (1 - (1 - S(1.4, 1.66)) ** 2) - 26 * S(1.66, 1.99);
+      p.key.rotation.y = 0.74 + pi * 4 * S(0, 0.8);
       roll = -0.19 * J(1.4, 1.74) + 0.087 * J(1.68, 1.99);
       spinTime = Math.min(t, 1.58);
       line = [e.topic ?? room.topic, e.amount != null ? nice(e.amount) : ""]
@@ -335,7 +332,7 @@ export function direct(props, room, time, oldHolder, reduced, studio = false) {
     if (!result) {
       hx = 960 - 335 * S(0.51, 1.08);
       hy = Y - 356 * (1 - S(0, 0.41)) - 80 * J(0.41, 0.78) + 22 * J(0.8, 1.14);
-      hr = -0.24 * S(0.41, 1.18) + 2 * pi * S(0.36, 1.12);
+      hr = -0.24 * S(0.41, 1.18) + 1.1 * S(0.22, 0.62) - 1.1 * S(0.62, 1.29);
       hs = 0.98 * S(0.02, 0.3);
       sx = 875 + 300 * S(0.66, 1.2);
       sy = Y + 15 - 106 * J(0.56, 1.16);
@@ -411,7 +408,7 @@ export function direct(props, room, time, oldHolder, reduced, studio = false) {
       k = scale,
       roll = 0;
     if (!result) {
-      x = -224 + 1505 * (1 - (1 - S(0, 1.04)) ** 1.45) - 177 * S(0.83, 1.44);
+      x = -224 + 1505 * (1 - (1 - S(0, 1.12)) ** 1.18) - 177 * S(0.83, 1.44);
       roll = (1104 - x) / 127;
       face(actor, studio ? 655 : 697, Y, 100);
       line = "У игрока " + A + " бомба · Риск −500";
@@ -445,11 +442,12 @@ export function direct(props, room, time, oldHolder, reduced, studio = false) {
       if (outcome === "exploded") {
         b.shell.scale.setScalar(1 + 0.26 * S(0.06, 0.42));
         b.shell.visible = b.fuse.visible = t < 0.42;
-        b.smoke.visible = t >= 0.42 && t < 1.17;
-        b.smoke.scale.setScalar(0.54 + 0.7 * S(0.41, 0.6));
-        b.smoke.scale.multiplyScalar(1 - S(0.7, 1.17));
+        b.smoke.visible = t >= 0.36 && t < 1.52;
+        b.smoke.scale.setScalar(1.25 * S(0.36, 0.63));
+        b.smoke.scale.multiplyScalar(1 - S(0.73, 1.52));
         b.smoke.position.y = 57 * S(0.59, 1.17);
         b.burnt.visible = t > 0.86;
+        b.burnt.scale.setScalar(S(0.86, 1.13));
         b.burnt.position.y = -50 * S(0.92, 1.33);
         b.burnt.rotation.z = 0.31 * (1 - S(0.92, 1.32));
       } else if (outcome === "defused") {
@@ -516,11 +514,9 @@ export function direct(props, room, time, oldHolder, reduced, studio = false) {
       title = A + " выбирает соперника";
       line = "Орёл — обмен счётом. Решка — штраф 500";
     } else if (stage === "flipping") {
-      const a = clamp(t / 0.35),
-        d = clamp((t - 1.5) / 0.5);
-      y -= 89 * (1 - (1 - a) ** 2 - d * d);
+      y -= 115 * arc(clamp(t / 2));
       k -= 0.23 * S(0, 0.35) * (1 - S(1.5, 2));
-      spin += pi * 8 * S(0.04, 1.77) - 0.48 * (1 - S(0, 0.27));
+      spin += pi * 6 * S(0.02, 1.99) - 0.48 * (1 - S(0, 0.27));
       tilt = 0.23 * Math.sin(pi * 6 * S(0, 1.85));
       title = titles.swap;
       line = "Орёл — обмен счётом. Решка — штраф 500";
@@ -555,7 +551,7 @@ export function direct(props, room, time, oldHolder, reduced, studio = false) {
             : 0;
     let cx = choice ? 1320 : banked ? 1340 : 960;
     if (!result && !choice) {
-      cx -= 1260 * (1 - S(0.01, 0.56));
+      cx -= 1220 * (1 - S(0.01, 0.78)) - 56 * J(0.55, 1.16);
       line = A + " · 100 → 300 → 600";
       sub = "Ответьте на три вопроса или заберите банк раньше";
     }

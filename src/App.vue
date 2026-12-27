@@ -10,6 +10,7 @@ import {
 import {
   Zap,
   Crown,
+  Clapperboard,
   Maximize,
   Minimize,
   Volume2,
@@ -249,6 +250,16 @@ const playerInfo = computed(() => {
       </div>
       <span class="demo-label" v-if="s?.demo">ДЕМО</span>
       <nav v-if="tv">
+        <a
+          v-if="s?.phase === 'lobby'"
+          class="icon"
+          aria-label="Галерея анимаций"
+          title="Галерея анимаций"
+          href="/#motion/casino/win"
+          target="_blank"
+          rel="noopener"
+          ><Clapperboard
+        /></a>
         <button
           v-if="s && s.phase !== 'lobby'"
           class="icon"

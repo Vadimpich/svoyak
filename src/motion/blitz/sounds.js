@@ -19,44 +19,31 @@ export function createSounds() {
     active.forEach((a) => a.pause());
     active = [];
   }
+  function sample(cue) {
+    if (!enabled) return;
+    const a = new Audio(samples[cue.name]);
+    a.preservesPitch = false;
+    a.volume = cue.volume;
+    a.playbackRate = cue.rate;
+    active.push(a);
+    a.play().catch(() => {});
+  }
   function play(mode, n, previous) {
     stop();
     if (!enabled) return;
-    for (const cue of soundFor(mode, n, previous)) {
-      const a = new Audio(
-        samples[cue.name].replace("data:audio/wave;", "data:audio/wav;"),
-      );
-      a.preservesPitch = false;
-      a.volume = cue.volume;
-      a.playbackRate = cue.rate;
-      active.push(a);
-      a.play().catch(() => {});
-    }
-  }
-  function pause(paused) {
-    active
-      .filter((a) => !a.ended)
-      .forEach((a) => (paused ? a.pause() : a.play().catch(() => {})));
+    for (const cue of soundFor(mode, n, previous)) sample(cue);
   }
   function spin(result) {
     stop();
     if (!enabled) return;
-    for (const cue of spinAudio(result.row)) {
-      const a = new Audio(
-        samples[cue.name].replace("data:audio/wave;", "data:audio/wav;"),
-      );
-      a.volume = cue.volume;
-      a.preservesPitch = false;
-      a.playbackRate = cue.rate;
-      active.push(a);
-      timers.push(setTimeout(() => a.play().catch(() => {}), cue.time * 1000));
-    }
+    for (const cue of spinAudio(result.row))
+      timers.push(setTimeout(() => sample(cue), cue.time * 1000));
   }
   return {
+    sample,
     spin,
     play,
     stop,
-    pause,
     mute(value) {
       enabled = !value;
       if (value) stop();

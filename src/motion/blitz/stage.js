@@ -1,6 +1,6 @@
 import * as T from "three";
 import { machine } from "./machine.js";
-import { startingReels, spinBoundary, stopRate } from "./slots.js";
+import { startingReels, spinBoundary } from "./slots.js";
 import { makeStreakBadge } from "./badge.js";
 import { makeTransition } from "./transition.js";
 import { board } from "./board.js";
@@ -96,7 +96,6 @@ export function createQuizStage(canvas) {
         data.slot.result.after = p.score;
         data.scores[data.player] -= data.event.delta;
       }
-      slots.prepare();
     } else if (mode === "cat") cat ??= surprise(scene);
     else if (mode === "music") {
       vinyl ??= record(scene);
@@ -127,20 +126,19 @@ export function createQuizStage(canvas) {
   }
   function render(elapsed) {
     let t = elapsed;
-    if (mode === "intro") t = 1 + elapsed * 1.35;
-    if (mode === "question") t *= 1.35;
-    if (mode === "wrong") t *= 1.65;
+    if (mode === "intro") t = 0.94 + elapsed;
+    if (mode === "question") t *= 0.93;
+
     const travel = mode === "intro" ? 1 - smooth(t, 0.06, 1.66) : 0;
-    const shake = mode === "wrong" ? 1 - smooth(t, 0.02, 0.56) : 0;
+
     const hit = mode === "buzz" ? Math.sin(PI * smooth(t, 0.16, 0.47)) : 0;
+    const drift = mode === "wrong" ? Math.sin(PI * smooth(t, 0.05, 0.66)) : 0;
     camera.position.set(
-      13 * shake * Math.sin(74 * t) + travel * 111 * Math.sin(3 * t),
-      shake * 7 * Math.cos(95 * t) + travel * 93 * Math.cos(3 * t),
-      distance + travel * 1560 - hit * 52,
+      travel * 46,
+      travel * 22,
+      distance + travel * 670 - hit * 34 + drift * 39,
     );
-    camera.rotation.z =
-      travel * (-0.31 + 0.46 * Math.sin(t * 2.85)) +
-      0.017 * shake * Math.sin(46 * t);
+    camera.rotation.z = travel * -0.095 + drift * 0.019;
     grid?.update(mode, t);
     effect?.update(data.milestone ? "badge" : mode, t);
     badge?.update(mode, t, data);
@@ -148,20 +146,18 @@ export function createQuizStage(canvas) {
     const stage = data.event?.stage;
     cat?.(
       mode,
-      stage === "offer"
-        ? Math.min(t, 0.42) + 0.04 * Math.sin(t * 3)
-        : stage === "opening"
-          ? t + 0.4
-          : t + 2.4,
+      stage === "offer" ? 0 : stage === "opening" ? t : t + 2,
+      (data.sceneTime ?? 0) + t,
+      stage,
     );
-    final?.update(mode, t);
     const spinTime =
       stage === "spinning"
-        ? Math.min(1, t / 3) * spinBoundary
+        ? Math.min(t, spinBoundary)
         : stage === "result"
-          ? spinBoundary + t * stopRate
+          ? spinBoundary + t
           : 0;
-    slots?.update(mode, spinTime, data, t);
+    slots?.update(mode, spinTime, data, (data.sceneTime ?? 0) + t);
+    final?.update(mode, t);
     transition.update(elapsed);
     draw();
   }
