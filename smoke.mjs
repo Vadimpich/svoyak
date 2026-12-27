@@ -41,6 +41,24 @@ const shot = async (p, n) => {
       .map((el) => el.className || el.tagName),
   );
   assert.deepEqual(outlined, [], n + " — рамка или градиент");
+  const radii = await p.evaluate(() => {
+    const radius = (selector) =>
+      [...document.querySelectorAll(selector)].map(
+        (el) => getComputedStyle(el).borderRadius,
+      );
+    return {
+      controls: radius("button:not(.buzzer), .soft, .badge"),
+      panels: radius("footer, .card, .dialog, .result, .photo-picker"),
+    };
+  });
+  assert.ok(
+    radii.controls.every((r) => r === "24px"),
+    n + " — радиус кнопок",
+  );
+  assert.ok(
+    radii.panels.every((r) => r === "12px"),
+    n + " — радиус панелей",
+  );
   await p.screenshot({ path: "output/" + n + ".png", fullPage: true });
   console.log(
     n,
@@ -168,9 +186,8 @@ try {
       .locator(selector)
       .first()
       .evaluate((el) => {
-        const { backgroundColor, borderRadius, boxShadow } =
-          getComputedStyle(el);
-        return { backgroundColor, borderRadius, boxShadow };
+        const { backgroundColor, boxShadow } = getComputedStyle(el);
+        return { backgroundColor, boxShadow };
       });
   assert.deepEqual(await surface(".result"), await surface("nav .soft"));
   await shot(host, "host-final");

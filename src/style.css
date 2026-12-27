@@ -11,6 +11,9 @@
   --canvas: #1c1348;
   --surface: #352760;
   --control: #48377d;
+  --radius-panel: 12px;
+  --radius-control: 24px;
+  --radius-pill: 999px;
   --heading: "Montserrat Variable", sans-serif;
   color-scheme: dark;
 }
@@ -45,6 +48,12 @@ button,
     background-color 0.2s,
     filter 0.2s;
   font-weight: 800;
+}
+button,
+.soft,
+.badge,
+.toast {
+  border-radius: var(--radius-control);
 }
 button:disabled {
   cursor: default;
@@ -190,7 +199,6 @@ header {
   background: var(--control);
   min-height: 2.85em;
   padding: 0.6em 1.15em;
-  border-radius: 1em;
 }
 .icon {
   padding: 0;
@@ -202,7 +210,6 @@ nav .icon,
 .badge,
 .result,
 .host .row.card {
-  border-radius: 999px;
   background: var(--surface);
 }
 .primary,
@@ -210,7 +217,6 @@ nav .icon,
 .bad {
   background: var(--gold);
   color: #281747;
-  border-radius: 1em;
   font-size: 1.1em;
   padding: 1em 1.3em;
   font-weight: 760;
@@ -354,7 +360,6 @@ nav .icon,
 }
 .qr,
 .bigqr {
-  border-radius: 1.1em;
   overflow: hidden;
   background: white;
   flex: none;
@@ -407,7 +412,6 @@ nav .icon,
   align-self: stretch;
   gap: 0.6em;
   font-size: 1.11em;
-  border-radius: 0.9em;
 }
 .host-button svg:last-child {
   margin-left: auto;
@@ -416,7 +420,7 @@ footer {
   display: flex;
   align-items: center;
   gap: 2em;
-  border-radius: 1.5em;
+  border-radius: var(--radius-panel);
   background: var(--surface);
   min-height: 5.95em;
   padding: 1.1em 1.65em;
@@ -441,7 +445,7 @@ footer {
   padding: 0.3em 0.66em;
   background: var(--control);
   color: #d9d1ff;
-  border-radius: 2em;
+  border-radius: var(--radius-pill);
 }
 .waiting {
   padding: 0.53em 0;
@@ -482,7 +486,6 @@ footer {
 }
 .invite {
   margin-left: auto;
-  border-radius: 0.9em;
   white-space: nowrap;
 }
 .roster {
@@ -543,7 +546,7 @@ footer {
 .dialog,
 .card {
   background: var(--surface);
-  border-radius: 1.45em;
+  border-radius: var(--radius-panel);
   padding: 1.2em;
 }
 .dialog {
@@ -563,6 +566,7 @@ footer {
   right: 1.1em;
 }
 .bigqr {
+  border-radius: var(--radius-panel);
   align-self: center;
   width: min(95%, 38vh);
 }
@@ -577,7 +581,6 @@ footer {
   transform: translateX(-50%) !important;
   background: #942d58;
   z-index: 15;
-  border-radius: 1em;
   max-width: 95%;
   padding: 0.9em 1.25em;
 }
@@ -609,7 +612,6 @@ section.board {
 }
 .topic button {
   font: 790 min(2.5vw, 4.7vh) var(--heading);
-  border-radius: 0.5em;
   padding: 0.4em 0;
   min-height: clamp(60px, calc(46vh / var(--rows)), 160px);
   background: #6346d1;
@@ -624,17 +626,22 @@ section.board {
   font-size: 1.2em;
   background: var(--surface);
   padding: 0.55em 1em;
-  border-radius: 2em;
+  border-radius: var(--radius-pill);
 }
 .question {
   padding: 1.3em 0;
   gap: 1.5em;
   animation: pop 0.3s both;
 }
+.question img,
+.question video,
+.preview,
+textarea {
+  border-radius: var(--radius-panel);
+}
 .question img {
   max-width: 90%;
   max-height: 33vh;
-  border-radius: 1em;
 }
 .question h1 {
   max-width: 22em;
@@ -672,6 +679,7 @@ section.board {
   min-width: 32vw;
 }
 .result {
+  border-radius: var(--radius-panel);
   font-size: 1.3em;
   padding: 0.65em 1em;
 }
@@ -730,12 +738,14 @@ label {
   gap: 0.3em;
   min-width: 0;
 }
+input {
+  border-radius: var(--radius-control);
+}
 input,
 textarea {
   background: #271d54;
   border: 0;
   outline: none;
-  border-radius: 0.75em;
   padding: 0.78em;
   color: white;
   width: 100%;
@@ -768,7 +778,6 @@ textarea:focus {
   box-shadow: none;
   font-size: 0.94em;
   padding: 0.9em 0.5em;
-  border-radius: 1em;
   display: flex;
   flex-direction: column;
 }
@@ -799,7 +808,6 @@ textarea:focus {
 .phone .topic button {
   font-size: 1.03em;
   min-height: 3em;
-  border-radius: 0.7em;
 }
 .file {
   position: relative;
@@ -1076,7 +1084,7 @@ audio {
   width: 100%;
   background: var(--surface);
   padding: 0.75em;
-  border-radius: 1.35em;
+  border-radius: var(--radius-panel);
 }
 .photo-picker .photo-label {
   flex: 1;
@@ -1162,7 +1170,6 @@ audio {
 }
 .emotes button {
   font-size: clamp(21px, 6.6vw, 32px);
-  border-radius: 50%;
   background: var(--surface);
   width: 100%;
   aspect-ratio: 1;
@@ -1187,7 +1194,7 @@ audio {
   line-height: 1;
   min-width: 1.6em;
   height: 1.55em;
-  border-radius: 1em;
+  border-radius: var(--radius-pill);
   font-size: 1.95em;
   animation: react 2.6s ease both;
   pointer-events: none;
@@ -1230,7 +1237,6 @@ audio {
   max-height: 34vh;
   max-width: 90%;
   object-fit: contain;
-  border-radius: 0.9em;
 }
 .question.visual h1 {
   font-size: min(2.8vw, 4.6vh);
