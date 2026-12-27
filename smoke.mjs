@@ -105,6 +105,8 @@ const ready = async (p) => p.locator("button.buzzer.ready").waitFor();
 try {
   const tv = await open(process.env.TV || "http://localhost:8787", 1440, 900);
   await tv.getByText("Подключайтесь!").waitFor();
+  assert.equal(await tv.locator(".roster-head svg").count(), 0);
+  assert.equal(await tv.locator(".roster-head span").innerText(), "0 / 12");
   const dots = tv.locator(".waiting i");
   assert.equal(await dots.count(), 3);
   await tv.waitForFunction(() => {

@@ -7,7 +7,6 @@ import {
   Minimize,
   Volume2,
   VolumeX,
-  UsersRound,
   ArrowRight,
   Copy,
   Check,
@@ -476,8 +475,8 @@ const playerInfo = computed(() => {
       </main>
       <footer :class="{ crowd: s.players.length > 6 }">
         <div class="roster-head">
-          <UsersRound /><strong>Игроки</strong
-          ><span>{{ s.players.length }} / 12</span>
+          <strong>Игроки</strong>
+          <span>{{ s.players.length }} / 12</span>
         </div>
         <div v-if="!s.players.length" class="waiting">
           <i></i><i></i><i></i> Ждём игроков
