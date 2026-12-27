@@ -30,13 +30,17 @@ func TestGame(t *testing.T) {
 	if r.apply("b", Command{Action: "buzz", Epoch: old}) == nil || r.winner != "a" {
 		t.Fatal("double buzz")
 	}
+	r.players[0].Streak = 3
 	act("host", "wrong")
+	if r.players[0].Streak != 0 {
+		t.Fatal("miss should end personal streak")
+	}
 	if r.apply("a", Command{Action: "buzz", Epoch: r.epoch}) == nil {
 		t.Fatal("blocked player")
 	}
 	act("b", "buzz")
 	act("host", "right")
-	if r.players[0].Score != -100 || r.players[1].Score != 100 {
+	if r.players[1].Streak != 1 || r.players[0].Score != -100 || r.players[1].Score != 100 {
 		t.Fatal("score")
 	}
 	act("host", "next")
@@ -45,7 +49,7 @@ func TestGame(t *testing.T) {
 	}
 	act("host", "finish")
 	act("host", "reset")
-	if r.players[0].Score != 0 {
+	if r.players[1].Streak != 0 || r.players[0].Score != 0 {
 		t.Fatal("reset")
 	}
 }

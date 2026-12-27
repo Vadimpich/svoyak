@@ -351,6 +351,8 @@ try {
       document.querySelector("audio").currentTime > 0 &&
       document.querySelector("audio").src.includes("/media/"),
   );
+  await tv.locator('[data-motion="music"] .tv-motion canvas:visible').waitFor();
+  await shot(tv, "music");
   await click(host, "Разрешить отвечать");
   await a.locator(".buzzer").tap();
   await host.locator(".good").waitFor();

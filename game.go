@@ -27,6 +27,7 @@ type Player struct {
 	ID           string
 	Name         string
 	Score        int
+	Streak       int
 	Online       bool
 	Avatar       string `json:"Avatar,omitempty"`
 	photo        []byte
@@ -205,9 +206,11 @@ func (r *Room) apply(role string, c Command) error {
 		p := r.player(r.winner)
 		points := r.bank.Questions[r.current].Points
 		if c.Action == "right" {
+			p.Streak++
 			p.Score += points
 			r.phase = "answer"
 		} else {
+			p.Streak = 0
 			p.Score -= points
 			r.blocked[p.ID] = true
 			r.winner = ""
@@ -284,6 +287,7 @@ func (r *Room) apply(role string, c Command) error {
 		r.blocked = nil
 		for _, p := range r.players {
 			p.Score = 0
+			p.Streak = 0
 		}
 	default:
 		return invalid
@@ -398,6 +402,9 @@ func (r *Room) view(role string) map[string]any {
 			q.Media = "/media/" + kind + "/" + r.code + "/" + r.mediaKey
 		}
 		v["question"] = q
+		if role == "tv" {
+			v["questionIndex"] = r.current
+		}
 	}
 	return v
 }

@@ -1,5 +1,12 @@
 <script setup>
-import { ref, computed, watch, nextTick } from "vue";
+import {
+  defineAsyncComponent,
+  shallowRef,
+  ref,
+  computed,
+  watch,
+  nextTick,
+} from "vue";
 import {
   Zap,
   Crown,
@@ -42,6 +49,8 @@ import Host from "./Host.vue";
 import Avatar from "./Avatar.vue";
 import PhotoPicker from "./PhotoPicker.vue";
 import Reactions from "./Reactions.vue";
+const TvMotion = defineAsyncComponent(() => import("./motion/TvMotion.vue"));
+const analyser = shallowRef(null);
 const draftPhoto = ref(null),
   preparing = ref(false),
   saving = ref(false);
@@ -103,6 +112,15 @@ function unlock() {
   if (window.AudioContext) {
     ctx ??= new AudioContext();
     ctx.resume();
+    if (audio.value && !analyser.value) {
+      const meter = ctx.createAnalyser();
+      meter.fftSize = 512;
+      ctx
+        .createMediaElementSource(audio.value)
+        .connect(meter)
+        .connect(ctx.destination);
+      analyser.value = meter;
+    }
   }
   if (!audio.value?.src && audio.value) {
     audio.value.src =
@@ -506,6 +524,12 @@ const playerInfo = computed(() => {
             <Avatar :player="p" />
             <div class="nickname">{{ p.Name }}</div>
             <b v-if="s.phase !== 'lobby'">{{ p.Score }}</b>
+            <span
+              v-if="p.Streak >= 2"
+              class="streak"
+              :aria-label="p.Streak + ' подряд'"
+              >×{{ p.Streak }}</span
+            >
           </div>
         </div>
         <button class="invite" @click="modal = 'join'">
@@ -513,6 +537,7 @@ const playerInfo = computed(() => {
         </button>
       </footer>
     </template>
+    <TvMotion v-if="tv && s" :room="s" :muted="muted" :analyser="analyser" />
     <Reactions v-if="player && me" />
     <div v-if="modal" class="overlay" @click.self="modal = ''">
       <section class="dialog stack">

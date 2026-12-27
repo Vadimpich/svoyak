@@ -14,6 +14,9 @@ const page = async (url, tv = false) => {
     errors.push(e.message);
     console.log(e.message);
   });
+  p.on("console", (m) => {
+    if (m.text().includes("Анимации ТВ недоступны")) errors.push(m.text());
+  });
   await p.goto(url);
   return p;
 };
@@ -42,7 +45,12 @@ try {
     await h("Запустить событие");
     const modal = host.getByRole("dialog");
     await modal.getByRole("button", { name, exact: true }).click();
-    await tv.locator(".event-panel").waitFor();
+    const panel = tv.locator(".event-panel");
+    await panel.waitFor();
+    const mode = await panel.getAttribute("data-event");
+    await tv
+      .locator('[data-motion="' + mode + '"] .tv-motion canvas:visible')
+      .waitFor();
   };
   const respond = async () => {
     await h("Разрешить отвечать");
@@ -109,6 +117,7 @@ try {
       }
     }
     await tv.locator(".event-result").waitFor();
+    await tv.locator("[data-motion] .tv-motion canvas:visible").waitFor();
     if (name === "Налоговая") await shot(tv, "tax");
     await h("Дальше");
     await host.locator("section.board").waitFor();
