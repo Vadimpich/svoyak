@@ -132,6 +132,17 @@ try {
     initialURL,
   );
   await shot(host, "host");
+  for (const selector of [".host-role", ".score-button"]) {
+    const element = host.locator(selector);
+    assert.equal(await element.locator("svg, .dot").count(), 0);
+    assert.equal(
+      await element.evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgba(0, 0, 0, 0)",
+    );
+  }
+  await host.getByRole("button", { name: "2 · Счёт" }).tap();
+  await host.getByText("Изменить счёт").waitFor();
+  await click(host, "Готово");
   await shot(tv, "players");
   await click(host, "Начать игру");
   await tv.locator(".topic").first().waitFor();

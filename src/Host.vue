@@ -19,7 +19,6 @@ import {
   Flag,
   RotateCcw,
   Volume2,
-  UsersRound,
   Trash2,
 } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
@@ -46,9 +45,9 @@ function adjust(id, sign) {
   <Editor v-if="panel === 'edit'" @close="panel = ''" />
   <main v-else class="host stack">
     <div class="row">
-      <strong>Комната {{ s.code }}</strong
-      ><button class="soft" @click="panel = 'scores'">
-        <UsersRound />{{ s.players.length }} · Счёт
+      <strong>Комната {{ s.code }}</strong>
+      <button class="score-button" @click="panel = 'scores'">
+        {{ s.players.length }} · Счёт
       </button>
     </div>
     <template v-if="s.phase === 'lobby'">

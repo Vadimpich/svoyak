@@ -452,8 +452,7 @@ footer {
   gap: 0.33em;
   color: var(--muted);
 }
-.waiting i,
-.dot {
+.waiting i {
   display: inline-block;
   width: 0.44em;
   height: 0.44em;
@@ -715,9 +714,13 @@ textarea {
   min-height: 2.6em;
   max-width: 59%;
 }
-.dot {
-  background: #58ebbb;
-  box-shadow: 0 0 8px #51dbaf;
+.host-role {
+  font-size: 0.9em;
+  line-height: 2.6;
+}
+.score-button {
+  min-height: 2.85em;
+  padding-left: 1.15em;
 }
 .phone h1 {
   font-size: 1.9em;

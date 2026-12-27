@@ -260,7 +260,7 @@ const playerInfo = computed(() => {
         <Avatar :player="me" /><span>{{ me.Name }}</span
         ><Pencil />
       </button>
-      <span v-else-if="s" class="badge"><span class="dot"></span>Ведущий</span>
+      <span v-else-if="s" class="host-role">Ведущий</span>
     </header>
     <audio
       v-if="tv"
