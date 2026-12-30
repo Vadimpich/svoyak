@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -12,14 +13,16 @@ import (
 )
 
 type Question struct {
-	Round  string `json:"round"`
-	Topic  string `json:"topic"`
-	Points int    `json:"points"`
-	Text   string `json:"text"`
-	Answer string `json:"answer"`
-	Media  string `json:"media,omitempty"`
+	Round  string      `json:"round"`
+	Topic  string      `json:"topic"`
+	Points int         `json:"points"`
+	Text   string      `json:"text"`
+	Answer string      `json:"answer"`
+	Media  string      `json:"media,omitempty"`
+	SI     *SIQuestion `json:"si,omitempty"`
 }
 type Bank struct {
+	Notice    string     `json:"notice,omitempty"`
 	Name      string     `json:"name"`
 	Questions []Question `json:"questions"`
 }
@@ -34,10 +37,21 @@ type Player struct {
 	lastReaction time.Time
 }
 type Command struct {
+	Color                      string
 	Action, ID                 string
 	Index, Delta, Epoch, Stake int
 }
 type Room struct {
+	bankVersion                    int
+	choice                         string
+	chooser                        string
+	effects, media                 int
+	pausedAt, frameEnd             time.Time
+	undo                           []byte
+	transferID, transferKey        string
+	transferUntil                  time.Time
+	savedBank, saveFailed          bool
+	restoreKey                     string
 	showcase                       bool
 	preview                        *Room
 	modes                          []string
@@ -49,6 +63,9 @@ type Room struct {
 	clients                        map[*client]bool
 	players                        []*Player
 	bank                           Bank
+	assets, pending                map[string]*zip.File
+	play                           *packagePlay
+	frame                          int
 	phase, round, winner, mediaKey string
 	current, epoch, replay, page   int
 	used                           map[int]bool
@@ -58,7 +75,7 @@ type Room struct {
 
 func token() string { b := make([]byte, 16); rand.Read(b); return hex.EncodeToString(b) }
 func newRoom(code string) *Room {
-	return &Room{code: code, tvKey: token(), invite: token(), sessions: map[string]string{}, clients: map[*client]bool{}, bank: demo(), phase: "lobby", current: -1, used: map[int]bool{}, touched: time.Now()}
+	return &Room{code: code, tvKey: token(), invite: token(), sessions: map[string]string{}, clients: map[*client]bool{}, bank: demo(), phase: "lobby", current: -1, used: map[int]bool{}, touched: time.Now(), effects: 100, media: 100}
 }
 func (r *Room) player(id string) *Player {
 	for _, p := range r.players {
@@ -99,7 +116,6 @@ func (r *Room) join(name string) (string, string, error) {
 	return p.ID, key, nil
 }
 func (r *Room) apply(role string, c Command) error {
-	invalid := errors.New("Состояние игры изменилось")
 	if role == "tv" && c.Action == "pair" {
 		r.invite = token()
 		return nil
@@ -107,12 +123,68 @@ func (r *Room) apply(role string, c Command) error {
 	if r.preview != nil {
 		return r.demoAction(role, c)
 	}
+	if role == "host" && (c.Action == "levels" || c.Action == "transfer" || c.Action == "cancelTransfer") {
+		return r.settings(c)
+	}
 	if c.Epoch != r.epoch {
-		return invalid
+		return errors.New("Состояние игры изменилось")
+	}
+	if role == "host" && c.Action == "pause" && r.phase != "lobby" && r.phase != "final" {
+		r.togglePause(time.Now())
+		r.epoch++
+		return nil
+	}
+	if !r.pausedAt.IsZero() {
+		return errors.New("Игра на паузе")
+	}
+	if role == "host" && c.Action == "undo" && len(r.undo) > 0 {
+		return r.undoVerdict()
+	}
+	var before []byte
+	if role == "host" && (c.Action == "right" || c.Action == "wrong" || c.Action == "show" || c.Action == "settle" || c.Action == "noAnswer" || c.Action == "assign" && r.play != nil && r.play.Kind == "secretNoQuestion") {
+		before = r.snapshot()
+	}
+	phase, current, frame := r.phase, r.current, r.frame
+	if err := r.execute(role, c); err != nil {
+		return err
+	}
+	if len(before) > 0 {
+		r.undo = before
+	} else if c.Action == "pick" || c.Action == "start" || c.Action == "jump" || c.Action == "launchEvent" || c.Action == "adjust" || c.Action == "reset" || c.Action == "finish" || r.phase == "event" || r.event != nil && c.Action == "next" {
+		r.undo = nil
+	}
+	if c.Action == "right" && r.winner != "" && r.event == nil {
+		r.chooser = r.winner
+	}
+	if c.Action == "start" || r.phase == "board" {
+		r.ensureChooser()
+	}
+	if phase != r.phase || current != r.current || frame != r.frame || c.Action == "replay" {
+		r.startFrameTimer()
+	}
+	return nil
+}
+func (r *Room) execute(role string, c Command) error {
+	invalid := errors.New("Состояние игры изменилось")
+	if c.Action == "bid" || c.Action == "reply" || c.Action == "raise" {
+		return r.packageAction(role, c)
+	}
+	if c.Action == "frame" && role == "host" && r.current >= 0 && (r.phase == "answer" || r.phase == "reading" || r.phase == "open") {
+		if c.Index < 0 || c.Index >= len(r.bank.Questions[r.current].frames(r.phase == "answer")) {
+			return invalid
+		}
+		r.frame = c.Index
+		r.mediaKey = token()
+		r.replay++
+		return nil
 	}
 	if r.phase == "event" {
 		if err := r.eventAction(role, c, time.Now(), random.IntN); err != nil {
 			return err
+		}
+		// Independent wagers submitted on the same snapshot are all valid.
+		if c.Action == "wheelBet" {
+			return nil
 		}
 		r.epoch++
 		return nil
@@ -132,12 +204,21 @@ func (r *Room) apply(role string, c Command) error {
 		return invalidEvent
 	}
 	if c.Action == "buzz" {
+		if r.play != nil && r.play.Target != "" && r.play.Target != role {
+			return invalid
+		}
 		if r.phase != "open" || r.player(role) == nil || r.blocked[role] {
 			return invalid
 		}
 		if r.event != nil && r.event.Kind == bomb {
 			r.event.fuse = max(time.Millisecond, time.Until(r.event.expires))
 			r.event.expires = time.Time{}
+		}
+		r.choice = ""
+		if c.ID != "" && r.current >= 0 {
+			if si := r.bank.Questions[r.current].SI; si != nil && slices.Contains(si.Options, c.ID) {
+				r.choice = c.ID
+			}
 		}
 		r.winner = role
 		r.phase = "buzz"
@@ -148,6 +229,10 @@ func (r *Room) apply(role string, c Command) error {
 		return invalid
 	}
 	switch c.Action {
+	case "assign", "judge", "grade", "settle":
+		if err := r.packageAction(role, c); err != nil {
+			return err
+		}
 	case "previewEvent":
 		return r.startDemo(c.ID)
 	case "launchEvent":
@@ -173,6 +258,22 @@ func (r *Room) apply(role string, c Command) error {
 			r.planEvents(random.IntN)
 		}
 		r.page = 0
+	case "chooser":
+		if r.phase != "board" || r.player(c.ID) == nil || !r.player(c.ID).Online {
+			return invalid
+		}
+		r.chooser = c.ID
+	case "jump":
+		if r.phase != "board" || !slices.Contains(r.nextRounds(), c.ID) {
+			return invalid
+		}
+		for i, q := range r.bank.Questions {
+			if q.Round == c.ID {
+				break
+			}
+			r.used[i] = true
+		}
+		r.round, r.page = c.ID, 0
 	case "page":
 		if r.phase != "board" || c.Index < 0 || c.Index >= len(r.pages()) {
 			return invalid
@@ -182,12 +283,18 @@ func (r *Room) apply(role string, c Command) error {
 		if r.phase != "board" || c.Index < 0 || c.Index >= len(r.bank.Questions) || r.bank.Questions[c.Index].Round != r.round || r.used[c.Index] {
 			return invalid
 		}
-		r.startQuestion(c.Index)
+		r.pickSI(c.Index)
 	case "open":
 		if r.phase != "reading" {
 			return invalid
 		}
 		r.phase = "open"
+		if r.play != nil && (r.play.Kind == "stakeAll" || r.play.Kind == "forAll") {
+			r.phase = "collect"
+			if n := r.bank.Questions[r.current].SI.AnswerDuration; n > 0 && n <= 86400 {
+				r.play.Deadline = time.Now().Add(time.Duration(n) * time.Second)
+			}
+		}
 		if r.event != nil && r.event.Kind == bomb {
 			r.event.expires = time.Now().Add(r.event.fuse)
 		}
@@ -206,12 +313,23 @@ func (r *Room) apply(role string, c Command) error {
 		}
 		p := r.player(r.winner)
 		points := r.bank.Questions[r.current].Points
+		if r.play != nil {
+			points = r.play.Price
+		}
 		if c.Action == "right" {
 			p.Streak++
 			p.Score += points
-			r.phase = "answer"
+			r.reveal()
 		} else {
 			p.Streak = 0
+			if r.play != nil {
+				if r.play.Kind != "noRisk" {
+					p.Score -= points
+				}
+				r.winner = ""
+				r.reveal()
+				break
+			}
 			p.Score -= points
 			r.blocked[p.ID] = true
 			r.winner = ""
@@ -224,7 +342,7 @@ func (r *Room) apply(role string, c Command) error {
 		if r.event != nil {
 			r.eventVerdict("show")
 		}
-		r.phase = "answer"
+		r.reveal()
 		r.winner = ""
 	case "next":
 		if r.phase != "answer" {
@@ -273,6 +391,7 @@ func (r *Room) apply(role string, c Command) error {
 		if r.phase == "lobby" {
 			return invalid
 		}
+		r.play = nil
 		r.phase = "final"
 		r.current = -1
 		r.winner = ""
@@ -281,6 +400,9 @@ func (r *Room) apply(role string, c Command) error {
 			return invalid
 		}
 		r.phase = "lobby"
+		r.chooser = ""
+		r.transferKey = ""
+		r.savedBank = false
 		r.round = ""
 		r.used = map[int]bool{}
 		r.series = eventSeries{}
@@ -344,7 +466,7 @@ func (r *Room) view(role string) map[string]any {
 		if role == "tv" {
 			v["invite"] = r.invite
 		}
-		if role == "host" {
+		if role == "host" && d.event.Kind != roulette {
 			v["event"] = d.eventSnapshot(d.event.Actor)
 		}
 		return v
@@ -355,6 +477,20 @@ func (r *Room) view(role string) map[string]any {
 	}
 	v := map[string]any{"role": role, "code": r.code, "phase": r.phase, "players": players, "winner": r.winner, "blocked": r.blocked[role], "epoch": r.epoch, "round": r.round, "host": r.online("host"), "name": r.bank.Name, "total": len(r.bank.Questions), "played": len(r.used), "replay": r.replay}
 	if role == "host" {
+		if r.phase == "lobby" && len(r.bank.Questions) > 0 && r.bank.Questions[0].SI != nil {
+			v["siq"] = true
+			v["bankVersion"] = r.bankVersion
+		}
+		v["base"] = base
+		if r.phase == "buzz" {
+			v["choice"] = r.choice
+		}
+		v["canUndo"] = len(r.undo) > 0
+		v["saveFailed"] = r.saveFailed
+		if r.transferKey != "" && time.Now().Before(r.transferUntil) {
+			v["transfer"] = r.transferKey
+			v["transferID"] = r.transferID
+		}
 		v["modes"] = append([]string{}, r.modes...)
 		if r.phase == "board" || r.phase == "lobby" {
 			restrictions := map[string]string{}
@@ -376,35 +512,61 @@ func (r *Room) view(role string) map[string]any {
 	if role == "tv" {
 		v["invite"] = r.invite
 		v["base"] = base
+		v["addresses"] = addresses
 	}
 	if r.phase == "board" {
+		v["chooser"] = r.chooser
+		if role == "host" {
+			v["nextRounds"] = r.nextRounds()
+			counts := map[string]int{}
+			n := 0
+			for i, q := range r.bank.Questions {
+				if _, ok := counts[q.Round]; !ok {
+					counts[q.Round] = n
+				}
+				if !r.used[i] {
+					n++
+				}
+			}
+			v["skipCounts"] = counts
+		}
 		pages := r.pages()
+		if len(pages) > 1 {
+			seen := map[string]bool{}
+			split := false
+			for _, page := range pages {
+				last := ""
+				for _, tile := range page {
+					if tile.Topic != last && seen[tile.Topic] {
+						split = true
+					}
+					seen[tile.Topic] = true
+					last = tile.Topic
+				}
+			}
+			if !split {
+				v["topicCount"] = len(seen)
+			}
+		}
+		if n := len(r.finalTopics()); n > 0 {
+			v["topicsLeft"] = n
+		}
 		v["board"] = pages[r.page]
 		v["page"] = r.page
 		v["pages"] = len(pages)
 	}
 	if r.current >= 0 {
-		q := r.bank.Questions[r.current]
-		if r.event != nil {
-			q.Points = r.event.Amount
+		r.questionView(role, v)
+	}
+	v["paused"] = !r.pausedAt.IsZero()
+	v["effects"], v["mediaLevel"] = r.effects, r.media
+	if !r.pausedAt.IsZero() {
+		if r.play != nil && r.phase == "collect" && !r.play.Deadline.IsZero() {
+			v["timeLeft"] = max(0, r.play.Deadline.Sub(r.pausedAt).Milliseconds())
 		}
-		if role != "host" && r.phase != "answer" {
-			q.Answer = ""
-		}
-		if role != "tv" && role != "host" {
-			q.Media = ""
-		} else if q.Media != "" {
-			kind := "image"
-			if strings.HasPrefix(q.Media, "data:video") {
-				kind = "video"
-			} else if strings.HasPrefix(q.Media, "data:audio") {
-				kind = "audio"
-			}
-			q.Media = "/media/" + kind + "/" + r.code + "/" + r.mediaKey
-		}
-		v["question"] = q
-		if role == "tv" {
-			v["questionIndex"] = r.current
+		if e, ok := v["event"].(eventView); ok && r.event.Kind != bomb {
+			e.Remaining = max(0, r.event.expires.Sub(r.pausedAt).Milliseconds())
+			v["event"] = e
 		}
 	}
 	return v

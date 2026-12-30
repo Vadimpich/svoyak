@@ -14,7 +14,7 @@ const (
 	offerTime = 20 * time.Second
 )
 
-var modeNames = []string{cat, casino, pig, curse, bomb, king, swap, chair, tax}
+var modeNames = []string{cat, casino, roulette, pig, curse, bomb, king, swap, chair, tax}
 var invalidEvent = errors.New("Это действие сейчас недоступно")
 
 // Only eventView is sent over the wire. Pending outcomes stay private until reveal.
@@ -23,27 +23,31 @@ type scoreChange struct {
 	Delta int    `json:"delta"`
 }
 type eventView struct {
-	Rule      string        `json:"rule,omitempty"`
-	Step      int           `json:"step,omitempty"`
-	Pot       int           `json:"pot,omitempty"`
-	Changes   []scoreChange `json:"changes,omitempty"`
-	ID        string        `json:"id"`
-	Kind      string        `json:"kind"`
-	Stage     string        `json:"stage"`
-	Actor     string        `json:"actor"`
-	Target    string        `json:"target,omitempty"`
-	Topic     string        `json:"topic,omitempty"`
-	Amount    int           `json:"amount,omitempty"`
-	Limit     int           `json:"limit,omitempty"`
-	Remaining int64         `json:"remainingMs,omitempty"`
-	Targets   []string      `json:"targets,omitempty"`
-	Topics    []string      `json:"topics,omitempty"`
-	Outcome   string        `json:"outcome,omitempty"`
-	Delta     int           `json:"delta"` // signed change for actor, inverse for target
+	Bets      map[string]wheelBet `json:"bets,omitempty"`
+	Number    *int                `json:"number,omitempty"`
+	Eligible  []string            `json:"eligible,omitempty"`
+	Rule      string              `json:"rule,omitempty"`
+	Step      int                 `json:"step,omitempty"`
+	Pot       int                 `json:"pot,omitempty"`
+	Changes   []scoreChange       `json:"changes,omitempty"`
+	ID        string              `json:"id"`
+	Kind      string              `json:"kind"`
+	Stage     string              `json:"stage"`
+	Actor     string              `json:"actor"`
+	Target    string              `json:"target,omitempty"`
+	Topic     string              `json:"topic,omitempty"`
+	Amount    int                 `json:"amount,omitempty"`
+	Limit     int                 `json:"limit,omitempty"`
+	Remaining int64               `json:"remainingMs,omitempty"`
+	Targets   []string            `json:"targets,omitempty"`
+	Topics    []string            `json:"topics,omitempty"`
+	Outcome   string              `json:"outcome,omitempty"`
+	Delta     int                 `json:"delta"` // signed change for actor, inverse for target
 }
 
 type specialEvent struct {
 	eventView
+	pocket   int
 	expires  time.Time
 	seats    []string
 	card     int
@@ -109,6 +113,11 @@ func (r *Room) offerEvent(now time.Time, draw func(int) int) {
 	r.beginEvent(kind, seats, now, draw)
 }
 func (r *Room) beginEvent(kind string, seats []string, now time.Time, draw func(int) int) {
+	if kind == roulette {
+		r.event = &specialEvent{eventView: eventView{ID: token(), Kind: roulette, Stage: "betting", Eligible: r.candidates(roulette, seats), Bets: map[string]wheelBet{}}}
+		r.phase = "event"
+		return
+	}
 	s := &r.series
 	if s.turns == nil {
 		s.turns = map[string]int{}
@@ -131,8 +140,9 @@ func (r *Room) beginEvent(kind string, seats []string, now time.Time, draw func(
 	}
 	if kind == pig {
 		seen := map[string]bool{}
-		for i, q := range r.bank.Questions {
-			if q.Round == r.round && !r.used[i] && !seen[q.Topic] {
+		for _, i := range r.remainingCards() {
+			q := r.bank.Questions[i]
+			if !seen[q.Topic] {
 				e.Topics = append(e.Topics, q.Topic)
 				seen[q.Topic] = true
 			}
@@ -161,6 +171,9 @@ func (r *Room) eventTargets() []string {
 func (r *Room) eventSnapshot(role string) eventView {
 	e := r.event
 	v := e.eventView
+	if e.Kind == roulette {
+		return e.wheelView(role)
+	}
 	v.Remaining = max(0, time.Until(e.expires).Milliseconds())
 	if e.Kind == bomb {
 		v.Remaining = 0
@@ -215,6 +228,9 @@ func (r *Room) eventAction(role string, c Command, now time.Time, draw func(int)
 		r.event = nil
 		r.phase = "board"
 		return nil
+	}
+	if e.Kind == roulette {
+		return r.wheelAction(role, c, now, draw)
 	}
 	if e.Stage == "intro" && role == "host" {
 		switch c.Action {
@@ -287,8 +303,8 @@ func (r *Room) eventAction(role string, c Command, now time.Time, draw func(int)
 		}
 		e.Topic = e.Topics[c.Index]
 		var cards []int
-		for i, q := range r.bank.Questions {
-			if q.Round == r.round && q.Topic == e.Topic && !r.used[i] {
+		for _, i := range r.remainingCards() {
+			if r.bank.Questions[i].Topic == e.Topic {
 				cards = append(cards, i)
 			}
 		}
@@ -329,11 +345,15 @@ func (r *Room) advanceEvent(now time.Time) bool {
 		r.settleEvent("banked", e.Pot)
 	case "question":
 		r.settleEvent("exploded", -500)
-		r.phase = "answer"
+		r.reveal()
 		r.winner = ""
 	case "flipping":
 		r.settleEvent(e.pending, e.delta)
 	case "spinning", "opening":
+		if e.Kind == roulette {
+			r.payWheel()
+			break
+		}
 		e.Target = e.neighbor
 		r.settleEvent(e.pending, e.delta)
 	case "challenge":
@@ -351,6 +371,39 @@ func (r *Room) scheduleEvent() {
 		r.eventTimer = nil
 	}
 	game := r
+	if !r.pausedAt.IsZero() {
+		return
+	}
+	if deadline := r.frameEnd; !deadline.IsZero() && (r.play == nil || r.play.Deadline.IsZero() || r.phase != "collect") && (r.event == nil || r.event.expires.IsZero() || deadline.Before(r.event.expires)) {
+		r.eventTimer = time.AfterFunc(time.Until(deadline), func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if !r.pausedAt.IsZero() || !r.frameEnd.Equal(deadline) {
+				return
+			}
+			if r.apply("host", Command{Action: "frame", Epoch: r.epoch, Index: r.frame + 1}) == nil {
+				r.scheduleEvent()
+				r.checkpoint()
+				r.broadcast()
+			}
+		})
+		return
+	}
+	if p := r.play; r.phase == "collect" && p != nil && !p.Deadline.IsZero() {
+		deadline := p.Deadline
+		r.eventTimer = time.AfterFunc(time.Until(p.Deadline), func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if r.pausedAt.IsZero() && r.play == p && r.phase == "collect" && p.Deadline.Equal(deadline) {
+				r.phase = "judge"
+				r.epoch++
+				r.eventTimer = nil
+				r.checkpoint()
+				r.broadcast()
+			}
+		})
+		return
+	}
 	if r.preview != nil {
 		game = r.preview
 	}
@@ -364,18 +417,22 @@ func (r *Room) scheduleEvent() {
 		if game != r && r.preview != game {
 			return
 		}
-		if game.event == e && e.expires.Equal(deadline) && game.advanceEvent(time.Now()) {
+		if r.pausedAt.IsZero() && game.event == e && e.expires.Equal(deadline) && game.advanceEvent(time.Now()) {
 			r.epoch = game.epoch
 			if game.event == nil {
 				r.preview = nil
 			}
 			r.eventTimer = nil
+			r.startFrameTimer()
+			r.scheduleEvent()
+			r.checkpoint()
 			r.broadcast()
 		}
 	})
 }
 
 func (r *Room) startQuestion(index int) {
+	r.frame = 0
 	r.current = index
 	r.mediaKey = token()
 	r.phase = "reading"
@@ -384,6 +441,7 @@ func (r *Room) startQuestion(index int) {
 }
 
 func (r *Room) afterCard() {
+	r.play = nil
 	ordinary := r.event == nil
 	r.used[r.current] = true
 	r.current = -1
@@ -401,7 +459,7 @@ func (r *Room) afterCard() {
 			break
 		}
 	}
-	if ordinary && len(r.modes) > 0 && r.phase == "board" {
+	if ordinary && len(r.modes) > 0 && r.phase == "board" && len(r.finalTopics()) == 0 {
 		r.series.ordinary++
 		if r.series.slots[r.series.ordinary] {
 			r.offerEvent(time.Now(), rand.IntN)

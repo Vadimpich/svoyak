@@ -2,10 +2,12 @@
 // reconnects must never trigger another verdict, spin or question.
 export function cueFor(room, prev) {
   const { phase, event: e, question: q } = room;
+  if (e?.kind === "roulette") return;
   if (e) return { mode: e.kind, stage: e.stage };
   if (phase === "final" && room.players.length)
     return { mode: "final", duration: 5.25 };
   if (phase === "board") {
+    if (room.topicsLeft) return;
     const old = prev?.event;
     if (
       !prev?.demo &&
@@ -42,7 +44,7 @@ export function cueFor(room, prev) {
     };
   if (
     ["reading", "open"].includes(phase) &&
-    q.media?.startsWith("/media/audio/")
+    (room.mediaKind === "audio" || q.media?.startsWith("/media/audio/"))
   )
     return { mode: "music" };
 }

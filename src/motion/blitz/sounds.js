@@ -11,6 +11,7 @@ const samples = { spark, burst, fizzle, roll, click, tokens, thud };
 
 export function createSounds() {
   let enabled = true,
+    level = 1,
     active = [];
   let timers = [];
   function stop() {
@@ -23,7 +24,8 @@ export function createSounds() {
     if (!enabled) return;
     const a = new Audio(samples[cue.name]);
     a.preservesPitch = false;
-    a.volume = cue.volume;
+    a.baseVolume = cue.volume;
+    a.volume = cue.volume * level;
     a.playbackRate = cue.rate;
     active.push(a);
     a.play().catch(() => {});
@@ -44,6 +46,10 @@ export function createSounds() {
     spin,
     play,
     stop,
+    level(value) {
+      level = value / 100;
+      active.forEach((a) => (a.volume = a.baseVolume * level));
+    },
     mute(value) {
       enabled = !value;
       if (value) stop();

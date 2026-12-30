@@ -28,7 +28,7 @@ var prizes = []int{100, 300, 600}
 func (r *Room) remainingCards() []int {
 	var cards []int
 	for i, q := range r.bank.Questions {
-		if q.Round == r.round && !r.used[i] {
+		if q.Round == r.round && !r.used[i] && (q.SI == nil || (!q.SI.Final && q.SI.Kind == "")) {
 			cards = append(cards, i)
 		}
 	}
@@ -49,7 +49,7 @@ func (r *Room) candidates(kind string, seats []string) []string {
 	var ids []string
 	for _, id := range seats {
 		score := r.player(id).Score
-		if kind == casino && score < 1 {
+		if (kind == casino || kind == roulette) && score < 1 {
 			continue
 		}
 		if kind == king || kind == tax {
@@ -79,7 +79,11 @@ func (r *Room) unavailable(kind string, seats []string) string {
 		}
 	}
 	switch kind {
-	case casino:
+	case pig, king, curse:
+		if len(r.remainingCards()) == 0 {
+			return "Нет обычных вопросов в раунде"
+		}
+	case casino, roulette:
 		if len(r.candidates(kind, seats)) == 0 {
 			return "Нужен положительный счёт"
 		}
@@ -186,7 +190,7 @@ func (r *Room) eventVerdict(action string) {
 	e := r.event
 	correct := action == "right"
 	e.expires = time.Time{}
-	defer func() { r.winner = ""; r.phase = "answer" }()
+	defer func() { r.winner = ""; r.reveal() }()
 	if action == "show" {
 		if e.Kind == chair && e.Pot > 0 {
 			r.settleEvent("banked", e.Pot)
@@ -306,7 +310,7 @@ func (r *Room) demoAction(role string, c Command) error {
 	if c.Action == "acceptEvent" || c.Action == "cashOut" || c.Action == "continue" {
 		role = d.event.Actor
 	}
-	if c.Action == "buzz" {
+	if c.Action == "buzz" || c.Action == "wheelBet" {
 		role = c.ID
 		if d.player(role) == nil {
 			return invalidEvent

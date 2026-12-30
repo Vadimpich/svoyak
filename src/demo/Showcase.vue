@@ -16,7 +16,7 @@ import Screen from "./Screen.vue";
 import portrait from "./masha.jpg";
 import "./showcase.css";
 
-document.title = "Демо игры · СВОяк";
+document.title = "Демо игры · Своя Игра";
 const screens = [
   {
     id: "display",
@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
       <header>
         <div class="logo">
           <Zap fill="currentColor" :stroke-width="2.8" /><span
-            >СВО<b>як</b></span
+            >Своя <b>Игра</b></span
           >
         </div>
         <h1>Демо игры</h1>

@@ -1,4 +1,4 @@
-import { ref, computed, shallowRef } from "vue";
+import { ref, computed, shallowRef, watch } from "vue";
 export const symbols = [
   { emoji: "👏", label: "Аплодисменты" },
   { emoji: "🔥", label: "Огонь" },
@@ -51,11 +51,22 @@ let socket,
   firstInvite = invite,
   lastName = "";
 const storage = () => "svoyak-" + role + "-" + code.value;
+let lastSeen = 0;
+function reconnect() {
+  if (status.value === "idle") return;
+  const old = socket;
+  socket = null;
+  old?.close();
+  clearTimeout(retry);
+  status.value = "retry";
+  retry = setTimeout(() => connect(lastName), 650);
+}
 export function connect(name = "") {
   if (status.value === "connecting") return;
   lastName = name;
   error.value = "";
   status.value = "connecting";
+  lastSeen = Date.now();
   if (!screen) key = storageArea.getItem(storage()) || "";
   const ws = new WebSocket(
     (location.protocol === "https:" ? "wss://" : "ws://") +
@@ -75,7 +86,10 @@ export function connect(name = "") {
       }),
     );
   ws.onmessage = (e) => {
+    if (ws !== socket) return;
+    lastSeen = Date.now();
     const data = JSON.parse(e.data);
+    if (data.pong) return;
     if (data.reaction != null) {
       showReaction(data);
       return;
@@ -93,7 +107,9 @@ export function connect(name = "") {
         location.reload();
         return;
       }
-      storageArea?.removeItem(storage());
+      if (!firstInvite && storageArea?.getItem(storage()) === key)
+        storageArea.removeItem(storage());
+      firstInvite = "";
       error.value = data.fatal;
       status.value = "idle";
       state.value = null;
@@ -123,9 +139,7 @@ export function connect(name = "") {
   };
   ws.onclose = () => {
     if (socket !== ws || status.value === "idle") return;
-    status.value = "retry";
-    clearTimeout(retry);
-    retry = setTimeout(() => connect(lastName), 1200);
+    reconnect();
   };
 }
 export function send(action, extra = {}) {
@@ -145,7 +159,10 @@ export function go(hash) {
   location.reload();
 }
 if (screen && role === "player") connect("Маша");
-else if (role !== "player" || (code.value && storageArea?.getItem(storage())))
+else if (
+  role !== "player" ||
+  (code.value && (invite || storageArea?.getItem(storage())))
+)
   connect();
 if (screen) {
   const manual = () => screen.dispatchEvent(new Event("quiz-manual"));
@@ -155,12 +172,45 @@ if (screen) {
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });
+function checkLink() {
+  if (document.hidden) return;
+  if (status.value === "online" || status.value === "connecting") {
+    if (Date.now() - lastSeen > 8000) reconnect();
+    else if (status.value === "online") send("ping");
+  }
+}
+setInterval(checkLink, 3000);
+window.addEventListener("offline", reconnect);
+window.addEventListener("online", checkLink);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && status.value === "retry") {
     clearTimeout(retry);
     connect(lastName);
-  }
+  } else checkLink();
+  keepAwake();
 });
+
+let wake,
+  requesting = false;
+async function keepAwake() {
+  if (!navigator.wakeLock || screen || requesting) return;
+  if (document.hidden || !state.value || state.value.phase === "final") {
+    await wake?.release().catch(() => {});
+    wake = null;
+    return;
+  }
+  if (wake && !wake.released) return;
+  requesting = true;
+  try {
+    wake = await navigator.wakeLock.request("screen");
+  } catch {
+    /* Optional on local HTTP. */
+  } finally {
+    requesting = false;
+  }
+}
+watch(() => state.value?.phase, keepAwake);
+document.addEventListener("pointerdown", keepAwake, { once: true });
 
 export async function uploadPhoto(blob) {
   const res = await fetch("/avatar/" + code.value, {

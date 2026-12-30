@@ -19,6 +19,7 @@ import { groups, items, sample } from "./catalog.js";
 import { createQuizStage } from "../blitz/stage.js";
 import { createEvents } from "../events/index.js";
 import { createSounds } from "../blitz/sounds.js";
+import Wheel from "../Wheel.vue";
 import { reveal, spinBoundary, spinAudio } from "../blitz/slots.js";
 import "../fonts.css";
 import "./gallery.css";
@@ -92,6 +93,16 @@ function layout() {
 function paint() {
   if (!ready || error.value) return;
   try {
+    if (item.value.id === "roulette") {
+      if (signature !== "roulette") {
+        signature = "roulette";
+        layout();
+        screen.value.style.opacity = "1";
+        text.value.hidden = objects.value.hidden = quiz.value.hidden = true;
+      }
+      caption.value = "";
+      return;
+    }
     const s = sample(item.value.id, choice.value, elapsed.value);
     const id = [current.value, choice.value, s.id].join("/");
     const entering = !signature;
@@ -167,7 +178,11 @@ function tick(now) {
   }
   if (!muted.value) {
     const crossed = (t) => from < t && elapsed.value >= t;
-    if (item.value.id === "casino") {
+    if (item.value.id === "roulette") {
+      if (crossed(0.08))
+        sounds.sample({ name: "roll", rate: 0.74, volume: 0.48 });
+      if (crossed(7)) sounds.sample({ name: "tokens", rate: 1, volume: 0.53 });
+    } else if (item.value.id === "casino") {
       for (const effect of spinAudio(null))
         if (crossed(1.12 + effect.time)) sounds.sample(effect);
       for (const effect of spinAudio(choice.value === "win" ? 0 : 4))
@@ -238,7 +253,7 @@ function keyboard(e) {
   } else if (e.key === "Escape" && full.value) full.value = false;
 }
 onMounted(async () => {
-  document.title = "Анимации · СВОяк";
+  document.title = "Анимации · Своя Игра";
   document.addEventListener("keydown", keyboard);
   document.addEventListener("fullscreenchange", onFull);
   await Promise.allSettled(
@@ -274,7 +289,9 @@ onBeforeUnmount(() => {
   <div class="gallery">
     <header>
       <div class="logo">
-        <Zap fill="currentColor" :stroke-width="2.8" /><span>СВО<b>як</b></span>
+        <Zap fill="currentColor" :stroke-width="2.8" /><span
+          >Своя <b>Игра</b></span
+        >
       </div>
       <h1>Галерея анимаций</h1>
       <a class="demo-only" href="/#demo" target="_blank" rel="noopener"
@@ -334,6 +351,12 @@ onBeforeUnmount(() => {
           <canvas ref="objects" hidden></canvas>
           <canvas ref="text" hidden></canvas>
           <canvas ref="quiz" hidden @webglcontextlost="fail"></canvas>
+          <Wheel
+            v-if="item.id === 'roulette'"
+            :time="elapsed"
+            :number="{ red: 23, black: 8, zero: 0 }[choice]"
+            muted
+          />
           <span v-if="caption" class="scene-caption">{{ caption }}</span>
         </div>
         <p v-if="error" role="alert">

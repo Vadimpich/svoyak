@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"embed"
 	"encoding/base64"
@@ -8,21 +9,25 @@ import (
 	"fmt"
 	"github.com/gorilla/websocket"
 	"github.com/skip2/go-qrcode"
+	"io"
 	"io/fs"
 	"log"
 	"math/rand/v2"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 )
 
-//go:embed dist
+//go:embed all:dist
 var web embed.FS
 var base string
 var rooms = map[string]*Room{}
@@ -78,6 +83,10 @@ func login(l Login, c *client) (*Room, string, string) {
 		return nil, "", "Комната не найдена"
 	}
 	switch {
+	case l.Role == "tv" && l.Invite != "" && l.Invite == r.restoreKey:
+		r.restoreKey = ""
+		c.role = "tv"
+		return r, r.tvKey, ""
 	case l.Role == "tv" && l.Key == r.tvKey:
 		c.role = "tv"
 	case l.Role == "host" && l.Invite != "" && l.Invite == r.invite:
@@ -93,6 +102,13 @@ func login(l Login, c *client) (*Room, string, string) {
 		return r, r.hostKey, ""
 	case l.Role == "host" && r.hostKey != "" && l.Key == r.hostKey:
 		c.role = "host"
+	case l.Role == "player" && l.Invite != "":
+		id, key, msg := r.replaceDevice(l.Invite)
+		if msg != "" {
+			return nil, "", msg
+		}
+		c.role = id
+		return r, key, ""
 	case l.Role == "player" && r.sessions[l.Key] != "":
 		c.role = r.sessions[l.Key]
 		r.player(c.role).Online = true
@@ -118,7 +134,7 @@ func socket(w http.ResponseWriter, req *http.Request) {
 	}
 	defer ws.Close()
 	ws.SetReadLimit(2048)
-	ws.SetReadDeadline(time.Now().Add(20 * time.Second))
+	ws.SetReadDeadline(time.Now().Add(12 * time.Second))
 	var l Login
 	if ws.ReadJSON(&l) != nil {
 		return
@@ -132,6 +148,12 @@ func socket(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	r.clients[c] = true
+	if r.phase == "board" && r.chooser == "" {
+		r.ensureChooser()
+	}
+	if l.Invite != "" || l.Role == "player" && l.Key == "" {
+		r.checkpoint()
+	}
 	c.out <- map[string]string{"key": key, "code": r.code}
 	r.broadcast()
 	mu.Unlock()
@@ -160,10 +182,10 @@ func socket(w http.ResponseWriter, req *http.Request) {
 			})
 		}
 	}()
-	ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(50 * time.Second)) })
+	ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(12 * time.Second)) })
 	go func() {
 		defer ws.Close()
-		ticker := time.NewTicker(12 * time.Second)
+		ticker := time.NewTicker(3 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
@@ -192,10 +214,18 @@ func socket(w http.ResponseWriter, req *http.Request) {
 			mu.Unlock()
 			return
 		}
-		if cmd.Action == "react" {
+		if cmd.Action == "ping" {
+			select {
+			case c.out <- map[string]bool{"pong": true}:
+			default:
+			}
+		} else if cmd.Action == "react" {
 			r.react(c.role, cmd.Index, time.Now())
 		} else if err := r.apply(c.role, cmd); err == nil {
 			r.scheduleEvent()
+			if cmd.Action != "buzz" && cmd.Action != "pair" && cmd.Action != "transfer" && cmd.Action != "cancelTransfer" {
+				r.checkpoint()
+			}
 			r.broadcast()
 		} else if cmd.Action != "buzz" {
 			select {
@@ -220,6 +250,31 @@ func bankAPI(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if req.Method == "GET" {
 		json.NewEncoder(w).Encode(b)
+		return
+	}
+	ext := strings.ToLower(path.Ext(req.URL.Query().Get("file")))
+	if req.URL.Path == "/import" && (ext == ".siq" || ext == ".zip") {
+		data, err := io.ReadAll(http.MaxBytesReader(w, req.Body, 512<<20))
+		if err != nil {
+			http.Error(w, "Максимум 512 МБ на пакет", 400)
+			return
+		}
+		assets := map[string]*zip.File{}
+		bank, warnings, err := readSIQ(data, r.code, assets)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		mu.Lock()
+		if r.hostKey != key || r.phase != "lobby" {
+			mu.Unlock()
+			http.Error(w, "Импорт доступен до игры", 409)
+			return
+		}
+		r.pending = assets
+		bank.Notice = warnings
+		mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"bank": bank, "warnings": warnings})
 		return
 	}
 	req.Body = http.MaxBytesReader(w, req.Body, 128<<20)
@@ -249,7 +304,23 @@ func bankAPI(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "Нельзя менять банк во время игры", 409)
 		return
 	}
+	assets := map[string]*zip.File{}
+	for _, ref := range next.refs() {
+		f := r.pending[ref]
+		if f == nil {
+			f = r.assets[ref]
+		}
+		if f == nil {
+			http.Error(w, "Повторите импорт пакета. Вложение недоступно", 400)
+			return
+		}
+		assets[ref] = f
+	}
+	r.assets = assets
+	r.pending = nil
 	r.bank = next
+	r.bankVersion++
+	r.savedBank = false
 	r.epoch++
 	r.broadcast()
 	w.Write([]byte("{}"))
@@ -262,8 +333,18 @@ func serveMedia(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
 		return
 	}
-	uri := r.bank.Questions[r.current].Media
+	frames := r.bank.Questions[r.current].frames(r.phase == "answer")
+	if r.frame >= len(frames) {
+		mu.Unlock()
+		http.NotFound(w, req)
+		return
+	}
+	uri := frames[r.frame].Media
 	mu.Unlock()
+	if mediaKind(uri) == "html" {
+		http.NotFound(w, req)
+		return
+	}
 	header, data, ok := strings.Cut(uri, ",")
 	if !ok {
 		http.NotFound(w, req)
@@ -279,22 +360,110 @@ func serveMedia(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, req, "", time.Time{}, bytes.NewReader(content))
 }
-func localIP() string {
-	if ip := os.Getenv("QUIZ_IP"); ip != "" {
-		return ip
+func serveAsset(w http.ResponseWriter, req *http.Request) {
+	mu.Lock()
+	var f *zip.File
+	if r := rooms[req.PathValue("code")]; r != nil {
+		f = r.assets[req.URL.Path]
+		if f == nil {
+			f = r.pending[req.URL.Path]
+		}
 	}
+	mu.Unlock()
+	if f == nil {
+		http.NotFound(w, req)
+		return
+	}
+	data, err := unpack(f, 256<<20)
+	if err != nil {
+		http.Error(w, "Повреждённое вложение", 400)
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("Content-Type", assetType(req.URL.Path))
+	http.ServeContent(w, req, "", time.Time{}, bytes.NewReader(data))
+}
+func assetType(ref string) string {
+	ext := path.Ext(ref)
+	switch ext {
+	case ".m4v":
+		return "video/mp4"
+	case ".m4a":
+		return "audio/mp4"
+	case ".avif":
+		return "image/avif"
+	case ".ogg", ".opus":
+		return "audio/ogg"
+	case ".flac":
+		return "audio/flac"
+	case ".aac":
+		return "audio/aac"
+	case ".mov":
+		return "video/quicktime"
+	}
+	return mime.TypeByExtension(ext)
+}
+
+var addresses []string
+
+func addressScore(i net.Interface, ip net.IP, route string) int {
+	score := 0
+	// A tunnel can own the default route without being reachable by the phones.
+	if i.Flags&net.FlagBroadcast != 0 && i.Flags&net.FlagPointToPoint == 0 && len(i.HardwareAddr) > 0 {
+		score += 40
+	}
+	if ip.IsPrivate() {
+		score += 5
+	}
+	if ip.String() == route {
+		score += 20
+	}
+	for _, v := range []string{"utun", "tun", "vpn", "docker", "veth", "vethernet", "virtual", "vmware", "vbox", "tailscale", "wireguard", "zerotier", "wsl", "hyper-v", "tap", "bridge", "br-"} {
+		if strings.Contains(strings.ToLower(i.Name), v) {
+			score -= 80
+			break
+		}
+	}
+	return score
+}
+
+func localIP() string {
+	// UDP connect selects the OS route without sending a packet.
+	route := ""
+	if c, e := net.Dial("udp4", "192.0.2.1:80"); e == nil {
+		route = c.LocalAddr().(*net.UDPAddr).IP.String()
+		c.Close()
+	}
+	scores := map[string]int{}
 	ifaces, _ := net.Interfaces()
 	for _, i := range ifaces {
-		if i.Flags&net.FlagUp == 0 || strings.HasPrefix(i.Name, "utun") || strings.HasPrefix(i.Name, "docker") {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
 			continue
 		}
 		addrs, _ := i.Addrs()
 		for _, a := range addrs {
 			ip, _, _ := net.ParseCIDR(a.String())
-			if ip.To4() != nil && ip.IsPrivate() {
-				return ip.String()
+			if ip.To4() != nil && ip.IsGlobalUnicast() {
+				scores[ip.String()] = addressScore(i, ip, route)
 			}
 		}
+	}
+	addresses = nil
+	for addr := range scores {
+		addresses = append(addresses, addr)
+	}
+	slices.SortFunc(addresses, func(a, b string) int {
+		if scores[a] == scores[b] {
+			return strings.Compare(a, b)
+		}
+		return scores[b] - scores[a]
+	})
+	if ip := os.Getenv("QUIZ_IP"); ip != "" {
+		return ip
+	}
+	if len(addresses) > 0 {
+		return addresses[0]
 	}
 	return "127.0.0.1"
 }
@@ -306,6 +475,7 @@ func main() {
 	base = "http://" + localIP() + ":" + port
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", socket)
+	mux.HandleFunc("GET /asset/{code}/{key}", serveAsset)
 	mux.HandleFunc("POST /avatar/{code}", avatar)
 	mux.HandleFunc("DELETE /avatar/{code}", avatar)
 	mux.HandleFunc("GET /avatar/{code}/{token}", avatar)
@@ -335,7 +505,9 @@ func main() {
 			mu.Lock()
 			for code, r := range rooms {
 				if len(r.clients) == 0 && time.Since(r.touched) > 6*time.Hour {
-					delete(rooms, code)
+					if !r.savedBank {
+						delete(rooms, code)
+					}
 				}
 			}
 			mu.Unlock()
@@ -345,9 +517,10 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	fmt.Println("СВОяк • Телевизор", base, "• Участники", base+"/#join")
+	fmt.Println("Своя Игра • Телевизор", base, "• Участники", base+"/#join")
+	startURL := resumeGames(port)
 	if runtime.GOOS == "darwin" && os.Getenv("NO_OPEN") == "" {
-		exec.Command("open", "http://localhost:"+port).Start()
+		exec.Command("open", startURL).Start()
 	}
 	s := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(s.Serve(ln))

@@ -1,4 +1,5 @@
 <script setup>
+import PackagePlay from "./PackagePlay.vue";
 import {
   defineAsyncComponent,
   shallowRef,
@@ -49,6 +50,7 @@ import Board from "./Board.vue";
 import Host from "./Host.vue";
 import Avatar from "./Avatar.vue";
 import PhotoPicker from "./PhotoPicker.vue";
+import { vFitQuestion } from "./fitQuestion";
 import Reactions from "./Reactions.vue";
 const TvMotion = defineAsyncComponent(() => import("./motion/TvMotion.vue"));
 const analyser = shallowRef(null);
@@ -83,26 +85,77 @@ const name = ref(""),
   copied = ref(false);
 const tv = role === "tv",
   player = role === "player";
+const address = ref("");
 const base = computed(() => {
   // Use the server's LAN address, but keep phones on the same UI as the TV.
   const url = new URL(location.origin);
-  if (s.value?.base) url.hostname = new URL(s.value.base).hostname;
+  if (s.value?.base) {
+    url.hostname = address.value || new URL(s.value.base).hostname;
+  }
   return url.origin;
 });
 const link = computed(() => base.value + "/#join/" + code.value);
 const hostLink = computed(
   () => base.value + "/#host/" + code.value + "/" + s.value?.invite,
 );
+const localHostLink = computed(
+  () => location.origin + "/#host/" + s.value.code + "/" + s.value.invite,
+);
 const qr = (url) => "/qr?link=" + encodeURIComponent(url);
 const q = computed(() => s.value?.question);
-const music = computed(() => q.value?.media?.startsWith("/media/audio/"));
-const video = computed(() => q.value?.media?.startsWith("/media/video/"));
+const music = computed(() => s.value?.mediaKind === "audio");
+const video = computed(() => s.value?.mediaKind === "video");
+const documentText = computed(() => {
+  if (s.value?.mediaKind !== "html") return "";
+  try {
+    const html = new TextDecoder().decode(
+      Uint8Array.from(atob(q.value.media.split(",")[1]), (c) =>
+        c.charCodeAt(0),
+      ),
+    );
+    return (
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">` +
+      html.replace(/<meta\b[^>]*>/gi, "")
+    );
+  } catch {
+    return "Не удалось открыть HTML";
+  }
+});
+const respondent = computed(() =>
+  s.value?.players.find((p) => p.ID === s.value.target),
+);
 const clip = ref(null),
   mediaProblem = ref(false);
-const playback = () => (video.value ? clip.value : audio.value);
 const ready = computed(
   () =>
-    s.value?.phase === "open" && !s.value.blocked && status.value === "online",
+    s.value?.phase === "open" &&
+    !s.value.paused &&
+    !s.value.blocked &&
+    status.value === "online",
+);
+const choosing = computed(() =>
+  s.value?.players.find((p) => p.ID === s.value.chooser),
+);
+const roundTitle = ref("");
+let roundTimer;
+watch(
+  () => [s.value?.phase, s.value?.round, s.value?.paused],
+  ([phase, round, paused], prev) => {
+    if (!tv) return;
+    if (phase !== "board" || paused) {
+      roundTitle.value = "";
+      return;
+    }
+    if (
+      !prev?.[1] ||
+      round === prev[1] ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    roundTitle.value = /^\d+$/.test(round) ? "Раунд " + round : round;
+    clearTimeout(roundTimer);
+    roundTimer = setTimeout(() => (roundTitle.value = ""), 1850);
+  },
 );
 const active = computed(() => winner.value && winner.value.ID === me.value?.ID);
 const audio = ref(null),
@@ -130,13 +183,13 @@ function unlock() {
   }
 }
 function beep() {
-  if (!ctx || muted.value) return;
+  if (!ctx || muted.value || !s.value.effects || s.value.paused) return;
   const osc = ctx.createOscillator(),
     gain = ctx.createGain();
   osc.type = "sine";
   osc.frequency.setValueAtTime(660, ctx.currentTime);
   osc.frequency.exponentialRampToValueAtTime(420, ctx.currentTime + 0.14);
-  gain.gain.setValueAtTime(0.16, ctx.currentTime);
+  gain.gain.setValueAtTime((0.16 * s.value.effects) / 100, ctx.currentTime);
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
   osc.connect(gain);
   gain.connect(ctx.destination);
@@ -144,13 +197,42 @@ function beep() {
   osc.stop(ctx.currentTime + 0.3);
 }
 async function play() {
+  if (s.value?.paused) return;
   try {
-    await playback().play();
+    const jobs = [];
+    if (video.value) jobs.push(clip.value.play());
+    if (music.value || s.value.sound) jobs.push(audio.value.play());
+    await Promise.all(jobs);
     needsPlay.value = false;
   } catch (e) {
     if (e.name !== "AbortError") needsPlay.value = true;
   }
 }
+watch(
+  [audio, clip, () => s.value?.mediaLevel],
+  () => {
+    for (const el of [audio.value, clip.value])
+      if (el) el.volume = (s.value?.mediaLevel ?? 100) / 100;
+  },
+  { flush: "post" },
+);
+watch(
+  () => s.value?.paused,
+  (paused, previous) => {
+    if (!tv) return;
+    if (paused) {
+      audio.value?.pause();
+      clip.value?.pause();
+    } else if (
+      previous &&
+      q.value &&
+      s.value.phase !== "buzz" &&
+      (music.value || video.value || s.value.sound)
+    )
+      play();
+  },
+  { flush: "post" },
+);
 watch(
   () => s.value?.phase,
   (p, old) => {
@@ -161,7 +243,12 @@ watch(
       clip.value?.pause();
       needsPlay.value = false;
     }
-    if (old === "buzz" && p === "open" && (music.value || video.value)) play();
+    if (
+      old === "buzz" &&
+      p === "open" &&
+      (music.value || video.value || s.value.sound)
+    )
+      play();
   },
 );
 watch(
@@ -170,12 +257,14 @@ watch(
     if (!tv) return;
     mediaProblem.value = false;
     needsPlay.value = false;
-    if (!music.value && !video.value) return;
+    audio.value?.pause();
+    clip.value?.pause();
     await nextTick();
-    const element = playback();
-    if (!element || !q.value?.media) return;
-    element.src = q.value.media;
-    if (!["buzz", "answer"].includes(s.value.phase)) play();
+    if (!q.value?.media && !s.value?.sound) return;
+    if (video.value && clip.value) clip.value.src = q.value.media;
+    if (music.value || s.value.sound)
+      audio.value.src = s.value.sound || q.value.media;
+    if (s.value.phase !== "buzz") play();
   },
 );
 watch(
@@ -218,9 +307,9 @@ function pair() {
   if (!s.value.invite) send("pair");
   modal.value = "host";
 }
-function buzz() {
+function buzz(id = "") {
   if (ready.value) {
-    send("buzz");
+    send("buzz", { id });
     navigator.vibrate?.(45);
   }
 }
@@ -228,10 +317,18 @@ const playerInfo = computed(() => {
   if (s.value.phase === "answer")
     return active.value ? "Верно!" : "Правильный ответ";
   if (special.value && s.value.blocked) return "Смотрите на ТВ";
+  if (respondent.value && s.value.blocked)
+    return "Отвечает " + respondent.value.Name;
   if (s.value.blocked) return "Вы уже отвечали";
   return {
     lobby: "Ждём начала игры",
-    board: "Выбираем вопрос",
+    board: s.value.topicsLeft
+      ? "Финал"
+      : choosing.value?.ID === me.value?.ID
+        ? "Вы выбираете вопрос"
+        : choosing.value
+          ? "Выбирает " + choosing.value.Name
+          : "Выбираем вопрос",
     reading: "Слушайте вопрос",
     open: "Можно отвечать!",
     buzz: active.value ? "Ваш ответ!" : "Отвечает " + winner.value?.Name,
@@ -240,13 +337,20 @@ const playerInfo = computed(() => {
 </script>
 <template>
   <div
-    :class="['shell', tv ? 'tv' : 'phone', s?.phase]"
+    :class="[
+      'shell',
+      tv ? 'tv' : 'phone',
+      s?.phase,
+      { presenter: role === 'host' },
+    ]"
     @pointerdown.once="unlock"
     @keydown.esc="modal = ''"
   >
     <header>
       <div class="logo">
-        <Zap fill="currentColor" :stroke-width="2.8" /><span>СВО<b>як</b></span>
+        <Zap fill="currentColor" :stroke-width="2.8" /><span
+          >Своя <b>Игра</b></span
+        >
       </div>
       <span class="demo-label" v-if="s?.demo">ДЕМО</span>
       <nav v-if="tv">
@@ -260,6 +364,15 @@ const playerInfo = computed(() => {
           rel="noopener"
           ><Clapperboard
         /></a>
+        <button
+          v-if="s && s.phase !== 'lobby'"
+          class="icon"
+          aria-label="Пригласить"
+          title="Пригласить игроков"
+          @click="modal = 'join'"
+        >
+          <UserRoundPlus />
+        </button>
         <button
           v-if="s && s.phase !== 'lobby'"
           class="icon"
@@ -296,7 +409,7 @@ const playerInfo = computed(() => {
     <audio
       v-if="tv"
       ref="audio"
-      @error="music && (mediaProblem = true)"
+      @error="(music || s?.sound) && (mediaProblem = true)"
       :muted="muted"
       playsinline
     ></audio>
@@ -338,7 +451,7 @@ const playerInfo = computed(() => {
       <button class="primary" :disabled="status !== 'idle' || preparing">
         Присоединиться <ArrowRight />
       </button>
-      <button type="button" class="plain" @click="go('tv')">
+      <button v-if="!code" type="button" class="plain" @click="go('tv')">
         <Monitor /> Открыть экран ТВ
       </button>
     </form>
@@ -366,6 +479,12 @@ const playerInfo = computed(() => {
       </section>
     </template>
     <EventPanel v-else-if="player && s.phase === 'event'" :key="special.id" />
+    <main
+      v-else-if="player && ['setup', 'collect', 'judge'].includes(s.phase)"
+      class="center"
+    >
+      <PackagePlay :key="s.phase" />
+    </main>
     <main v-else-if="player" class="player">
       <div class="score">
         <small>Ваш счёт</small><strong :key="me?.Score">{{ me?.Score }}</strong>
@@ -386,11 +505,30 @@ const playerInfo = computed(() => {
           }}
         </p>
       </div>
+      <div
+        v-if="
+          s.options?.length &&
+          ['reading', 'open'].includes(s.phase) &&
+          !s.blocked
+        "
+        class="answer-options"
+      >
+        <button
+          v-for="option in s.options"
+          :key="option"
+          class="soft"
+          :disabled="!ready"
+          @click="buzz(option)"
+        >
+          {{ option }}
+        </button>
+      </div>
       <button
+        v-else
         class="buzzer"
         :disabled="!ready"
         :class="{ active: active, ready }"
-        @pointerdown.prevent="buzz"
+        @pointerdown.prevent="buzz()"
         @click="
           (e) => {
             if (!e.detail) buzz();
@@ -399,14 +537,8 @@ const playerInfo = computed(() => {
       >
         <Zap fill="currentColor" />{{ active ? "Вы!" : "ЖМИ!" }}
       </button>
-      <p>
-        {{
-          ready
-            ? "Нажмите, чтобы ответить"
-            : active && s.phase === "buzz"
-              ? "Назовите ответ вслух"
-              : "Смотрите на телевизор"
-        }}
+      <p v-if="active && s.phase === 'buzz'">
+        {{ s.options?.length ? "Вариант отправлен" : "Назовите ответ вслух" }}
       </p>
     </main>
     <template v-else>
@@ -416,7 +548,6 @@ const playerInfo = computed(() => {
         </div>
         <section class="entry">
           <h1>Подключайтесь!</h1>
-          <p>Наведите камеру телефона на QR-код</p>
           <div class="access">
             <button
               class="qr"
@@ -434,8 +565,6 @@ const playerInfo = computed(() => {
               >
                 {{ s.code }} <Check v-if="copied" /><Copy v-else />
               </button>
-              <div class="divider"></div>
-              <span>Или откройте на телефоне</span>
               <a :href="link" target="_blank" rel="noopener">{{
                 base.split("//")[1]
               }}</a>
@@ -447,15 +576,21 @@ const playerInfo = computed(() => {
           </button>
         </section>
       </main>
-      <EventPanel v-else-if="s.phase === 'event'" :key="special.id" />
+      <EventPanel
+        v-else-if="s.phase === 'event'"
+        :key="special.id"
+        :muted="muted"
+      />
       <Board v-else-if="s.phase === 'board'" />
+      <main v-else-if="s.phase === 'setup'" class="center">
+        <PackagePlay />
+      </main>
       <main
         v-else
+        v-fit-question
         class="question center"
         :class="{
-          visual:
-            (video || q.media?.startsWith('/media/image/')) &&
-            s.phase !== 'answer',
+          visual: video || s.mediaKind === 'image',
         }"
         :key="s.phase === 'answer' ? 'answer' : 'ask'"
       >
@@ -465,47 +600,76 @@ const playerInfo = computed(() => {
         <div class="price">
           {{ q.topic }} <b>{{ q.points }}</b>
         </div>
-        <template v-if="s.phase === 'answer'"
-          ><small>Правильный ответ</small>
+        <h1 v-if="s.above && q.text" :class="{ long: q.text.length > 130 }">
+          {{ q.text }}
+        </h1>
+        <a
+          v-if="s.link"
+          :href="s.link"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="soft"
+          >Открыть внешний материал</a
+        >
+        <iframe
+          v-if="s.mediaKind === 'html'"
+          sandbox=""
+          :srcdoc="documentText"
+          title="Страница из пакета"
+          class="embedded"
+        ></iframe>
+        <div v-else-if="s.images?.length" class="mosaic">
+          <img
+            v-for="(src, i) in [q.media, ...s.images]"
+            :key="i"
+            :src="src"
+            :alt="'Иллюстрация ' + (i + 1)"
+            @error="mediaProblem = true"
+          />
+        </div>
+        <video
+          v-else-if="video"
+          ref="clip"
+          playsinline
+          :muted="muted"
+          @error="mediaProblem = true"
+          aria-label="Видео к вопросу"
+        ></video>
+        <img
+          v-else-if="q.media && !music"
+          @error="mediaProblem = true"
+          :src="q.media"
+          alt="Иллюстрация к вопросу"
+        />
+        <p v-if="mediaProblem" role="alert">Браузер не смог открыть вложение</p>
+        <button
+          v-else-if="(music || video || s.sound) && needsPlay"
+          class="primary"
+          @click="play"
+        >
+          <Play />Воспроизвести
+        </button>
+        <Music2 v-else-if="music" :size="72" />
+        <h1 v-if="q.text && !s.above" :class="{ long: q.text.length > 130 }">
+          {{ q.text }}
+        </h1>
+        <p v-if="s.options?.length">{{ s.options.join(" · ") }}</p>
+        <template v-if="s.phase === 'answer'">
+          <small>Правильный ответ</small>
           <h1>{{ q.answer }}</h1>
           <EventResult v-if="special" />
+          <PackagePlay v-else-if="s.stakes" />
           <div v-else-if="winner" class="signal">
             {{ winner.Name }} +{{ q.points }}
-          </div></template
-        >
-        <template v-else>
-          <video
-            v-if="video"
-            ref="clip"
-            playsinline
-            :muted="muted"
-            @error="mediaProblem = true"
-            aria-label="Видео к вопросу"
-          ></video>
-          <img
-            v-else-if="q.media && !music"
-            @error="mediaProblem = true"
-            :src="q.media"
-            alt="Иллюстрация к вопросу"
-          />
-          <p v-if="mediaProblem" role="alert">
-            Браузер не смог открыть вложение
-          </p>
-          <button
-            v-else-if="(music || video) && needsPlay"
-            class="primary"
-            @click="play"
-          >
-            <Play />Воспроизвести
-          </button>
-          <Music2 v-else-if="music" :size="72" />
-          <h1 v-if="q.text" :class="{ long: q.text.length > 130 }">
-            {{ q.text }}
-          </h1>
-          <div class="signal" :class="{ live: s.phase === 'open' }">
-            <Radio v-if="s.phase === 'open'" />{{
-              winner
-                ? "Отвечает " + winner.Name
+          </div>
+        </template>
+        <PackagePlay v-else-if="['collect', 'judge'].includes(s.phase)" />
+        <div v-else class="signal" :class="{ live: s.phase === 'open' }">
+          <Radio v-if="s.phase === 'open'" />{{
+            winner
+              ? "Отвечает " + winner.Name
+              : respondent
+                ? "Отвечает " + respondent.Name
                 : s.phase === "open"
                   ? "Можно отвечать!"
                   : video
@@ -513,42 +677,71 @@ const playerInfo = computed(() => {
                     : q.media && !music
                       ? "Рассмотрите изображение"
                       : "Слушайте вопрос"
-            }}
-          </div>
-        </template>
+          }}
+        </div>
       </main>
       <footer :class="{ crowd: s.players.length > 6 }">
-        <div class="roster-head">
+        <div
+          v-if="s.phase === 'lobby' || !s.players.length"
+          class="roster-head"
+        >
           <strong>Игроки</strong>
           <span>{{ s.players.length }} / 12</span>
         </div>
         <div v-if="!s.players.length" class="waiting">
           <i></i><i></i><i></i> Ждём игроков
         </div>
-        <div v-else class="roster">
+        <div v-else class="roster" role="list" aria-label="Игроки">
           <div
             class="person"
+            role="listitem"
             v-for="p in s.players"
             :key="p.ID"
-            :class="{ offline: !p.Online, chosen: p.ID === s.winner }"
+            :class="{
+              offline: !p.Online,
+              chosen: p.ID === s.winner,
+              choosing:
+                s.phase === 'board' && !s.topicsLeft && p.ID === s.chooser,
+            }"
           >
-            <Avatar :player="p" />
-            <div class="nickname">{{ p.Name }}</div>
-            <b v-if="s.phase !== 'lobby'">{{ p.Score }}</b>
-            <span
-              v-if="p.Streak >= 2"
-              class="streak"
-              :aria-label="p.Streak + ' подряд'"
-              >×{{ p.Streak }}</span
-            >
+            <div class="portrait">
+              <Avatar :player="p" />
+              <span
+                v-if="p.Streak >= 2"
+                class="streak"
+                :aria-label="p.Streak + ' подряд'"
+                >×{{ p.Streak }}</span
+              >
+            </div>
+            <div class="player-details">
+              <div class="nickname" :title="p.Name">{{ p.Name }}</div>
+              <b
+                v-if="s.phase !== 'lobby'"
+                :style="{ '--digits': String(p.Score).length }"
+                >{{ p.Score }}</b
+              >
+            </div>
           </div>
         </div>
-        <button class="invite" @click="modal = 'join'">
-          <UserRoundPlus /> Пригласить
-        </button>
       </footer>
     </template>
-    <TvMotion v-if="tv && s" :room="s" :muted="muted" :analyser="analyser" />
+    <TvMotion
+      v-if="tv && s"
+      :room="s"
+      :muted="muted || s.paused"
+      :analyser="analyser"
+    />
+    <div
+      v-if="roundTitle"
+      class="round-curtain"
+      :key="roundTitle"
+      role="status"
+    >
+      <Zap fill="currentColor" /><strong>{{ roundTitle }}</strong>
+    </div>
+    <div v-if="s?.paused && role !== 'host'" class="pause-screen" role="status">
+      <h1>Пауза</h1>
+    </div>
     <Reactions v-if="player && me" />
     <div v-if="modal" class="overlay" @click.self="modal = ''">
       <section class="dialog stack">
@@ -595,6 +788,13 @@ const playerInfo = computed(() => {
             }}
           </p>
           <template v-if="modal === 'join' || s.invite">
+            <label v-if="s.addresses?.length > 1"
+              >Адрес в сети
+              <select v-model="address">
+                <option value="">Автоматически</option>
+                <option v-for="ip in s.addresses" :key="ip">{{ ip }}</option>
+              </select>
+            </label>
             <img
               class="bigqr"
               :src="qr(modal === 'host' ? hostLink : link)"
@@ -610,7 +810,7 @@ const playerInfo = computed(() => {
               class="plain"
               target="_blank"
               rel="noopener"
-              :href="modal === 'host' ? hostLink : link"
+              :href="modal === 'host' ? localHostLink : link"
               >{{
                 modal === "host" ? "Открыть пульт здесь" : "Войти как игрок"
               }}</a

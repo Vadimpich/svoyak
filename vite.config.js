@@ -7,6 +7,7 @@ export default defineConfig({
     proxy: {
       "/ws": { target: backend, ws: true },
       "/avatar": backend,
+      "/asset": backend,
       "/bank": backend,
       "/import": backend,
       "/media": backend,

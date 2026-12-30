@@ -2,6 +2,7 @@ import { computed } from "vue";
 import {
   Cat,
   Dices,
+  Disc3,
   PiggyBank,
   WandSparkles,
   Bomb,
@@ -22,6 +23,11 @@ export const modes = {
     title: "Казино",
     icon: Dices,
     hint: "Ставка из своих баллов. Шанс 2%, выплата ×10",
+  },
+  roulette: {
+    title: "Рулетка",
+    icon: Disc3,
+    hint: "Ставки всех игроков на красное, чёрное или зеро",
   },
   pig: {
     title: "Подложить свинью",

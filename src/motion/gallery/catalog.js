@@ -1,5 +1,6 @@
 import {
   Dices,
+  CircleDot,
   Cat,
   PiggyBank,
   WandSparkles,
@@ -77,6 +78,11 @@ export const groups = [
         Dices,
         cases.casino.map((v) => [...v, 7.85]),
       ),
+      item("roulette", "Рулетка", CircleDot, [
+        ["red", "Красное", 8.6],
+        ["black", "Чёрное", 8.6],
+        ["zero", "Зеро", 8.6],
+      ]),
       item(
         "cat",
         "Кот в мешке",

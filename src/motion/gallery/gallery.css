@@ -285,7 +285,7 @@
     padding: 1.25em 0.48em;
   }
   .gallery .logo {
-    font-size: 1.7em;
+    font-size: min(5.5vw, 1.7em);
   }
   .gallery h1 {
     font-size: 1.06em;

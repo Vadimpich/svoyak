@@ -91,6 +91,7 @@ func avatar(w http.ResponseWriter, req *http.Request) {
 	if data != nil {
 		p.Avatar = "/avatar/" + code + "/" + token()
 	}
+	r.checkpoint()
 	r.broadcast()
 	w.WriteHeader(http.StatusNoContent)
 }

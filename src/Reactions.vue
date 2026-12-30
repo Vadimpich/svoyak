@@ -10,10 +10,7 @@ function react(i) {
 }
 </script>
 <template>
-  <div class="reaction-panel">
-    <small aria-live="polite">{{
-      sent === -1 ? "Реакции на ТВ" : "Отправлено на ТВ"
-    }}</small>
+  <div class="reaction-panel" role="group" aria-label="Реакции на ТВ">
     <div class="emotes">
       <button
         v-for="({ emoji, label }, i) in symbols"

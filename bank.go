@@ -29,13 +29,13 @@ func demo() Bank {
 		{"Мир животных", "Кто строит плотины на реках?", "Бобр", "Какое животное умеет менять цвет и двигать глазами независимо друг от друга?", "Хамелеон", "У какого головоногого восемь рук и три сердца?", "У осьминога", "Какая птица способна долго лететь задом наперёд?", "Колибри", "Как называется единственный вид ящериц, обитающий на острове Комодо и достигающий трёх метров в длину?", "Комодский варан"},
 	} {
 		for i := 1; i < len(row); i += 2 {
-			b.Questions = append(b.Questions, Question{"Раунд 1", row[0], (i + 1) * 50, row[i], row[i+1], ""})
+			b.Questions = append(b.Questions, Question{"Раунд 1", row[0], (i + 1) * 50, row[i], row[i+1], "", nil})
 		}
 	}
 	return b
 }
 
-var mediaRE = regexp.MustCompile(`^data:(video/(mp4|webm|quicktime|x-m4v)|image/(png|jpeg|webp|gif)|audio/(mpeg|mp3|wav|x-wav|ogg|mp4|aac|x-m4a|webm|flac));base64,`)
+var mediaRE = regexp.MustCompile(`^data:(video/(mp4|webm|quicktime|x-m4v)|image/(png|jpeg|webp|gif|avif)|audio/(mpeg|mp3|wav|x-wav|ogg|opus|mp4|aac|x-m4a|webm|flac));base64,`)
 
 func (b *Bank) validate() error {
 	if len(b.Questions) < 1 || len(b.Questions) > 1000 {
@@ -52,10 +52,10 @@ func (b *Bank) validate() error {
 		if _, ok := rounds[q.Round]; !ok {
 			rounds[q.Round] = len(rounds)
 		}
-		if q.Topic == "" || q.Points < 1 || q.Points > 100000 || strings.TrimSpace(q.Answer) == "" || (strings.TrimSpace(q.Text) == "" && q.Media == "") {
+		if q.Topic == "" || q.Points < 1 || q.Points > 100000 || strings.TrimSpace(q.Answer) == "" || (strings.TrimSpace(q.Text) == "" && q.Media == "" && (q.SI == nil || q.SI.First.Oral == "")) {
 			return fmt.Errorf("Проверьте тему, стоимость, вопрос и ответ в строке %d", i+1)
 		}
-		if q.Media != "" && !mediaRE.MatchString(q.Media) {
+		if !validMedia(q.Media) || !validSI(q.SI) {
 			return fmt.Errorf("Неподдерживаемый медиафайл в строке %d", i+1)
 		}
 	}
@@ -101,7 +101,7 @@ func parseBank(reader io.Reader, file string) (Bank, string, error) {
 			if len(row) > 4 {
 				round = row[4]
 			}
-			b.Questions = append(b.Questions, Question{round, row[0], pts, row[2], row[3], ""})
+			b.Questions = append(b.Questions, Question{round, row[0], pts, row[2], row[3], "", nil})
 		}
 	default:
 		return b, "", errors.New("Выберите SIQ, JSON, CSV или TXT")
@@ -116,23 +116,33 @@ func parseBank(reader io.Reader, file string) (Bank, string, error) {
 }
 
 type item struct {
-	Kind  string `xml:"type,attr"`
-	Value string `xml:",chardata"`
+	Placement string `xml:"placement,attr"`
+	Wait      string `xml:"waitForFinish,attr"`
+	Duration  string `xml:"duration,attr"`
+	Time      string `xml:"time,attr"`
+	Kind      string `xml:"type,attr"`
+	Value     string `xml:",chardata"`
 }
 type pack struct {
 	Name   string `xml:"name,attr"`
 	Rounds []struct {
+		Type   string `xml:"type,attr"`
 		Name   string `xml:"name,attr"`
 		Themes []struct {
 			Name      string `xml:"name,attr"`
 			Questions []struct {
-				Price  int    `xml:"price,attr"`
-				Atoms  []item `xml:"scenario>atom"`
-				Params []struct {
-					Name  string `xml:"name,attr"`
-					Items []item `xml:"item"`
-				} `xml:"params>param"`
-				Answers []string `xml:"right>answer"`
+				Price  int       `xml:"price,attr"`
+				Atoms  []item    `xml:"scenario>atom"`
+				Params []siParam `xml:"params>param"`
+				Kind   string    `xml:"type,attr"`
+				Legacy struct {
+					Name   string    `xml:"name,attr"`
+					Params []siParam `xml:"param"`
+				} `xml:"type"`
+				Script   *struct{} `xml:"script"`
+				Comments string    `xml:"info>comments"`
+				Wrong    []string  `xml:"wrong>answer"`
+				Answers  []string  `xml:"right>answer"`
 			} `xml:"questions>question"`
 		} `xml:"themes>theme"`
 	} `xml:"rounds>round"`
@@ -157,6 +167,9 @@ func filename(n string) string {
 	return strings.ToLower(path.Base(strings.ReplaceAll(n, "\\", "/")))
 }
 func siq(data []byte) (Bank, string, error) {
+	return readSIQ(data, "", nil)
+}
+func readSIQ(data []byte, code string, assets map[string]*zip.File) (Bank, string, error) {
 	var b Bank
 	var p pack
 	invalid := errors.New("В пакете SIQ не найден корректный content.xml")
@@ -168,52 +181,142 @@ func siq(data []byte) (Bank, string, error) {
 	for _, f := range z.File {
 		files[filename(f.Name)] = f
 	}
-	doc, e := unpack(files["content.xml"], 8<<20)
+	doc, e := unpack(files["content.xml"], 24<<20)
 	if e != nil || xml.Unmarshal(doc, &p) != nil {
 		return b, "", invalid
 	}
 	b.Name = p.Name
-	budget := int64(84 << 20)
+	budget := int64(2 << 30)
+	refs := map[*zip.File]string{}
+	var warnings []string
 	missing := 0
+	var firstMissing string
+	manual, interactive := 0, 0
+	roundNames := map[string]bool{}
 	kinds := map[string]string{
+		".html": "text/html", ".htm": "text/html",
+		".opus": "audio/ogg", ".avif": "image/avif",
 		".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
 		".aac": "audio/aac", ".flac": "audio/flac", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".png": "image/png", ".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
 	}
 	for i, r := range p.Rounds {
-		for _, t := range r.Themes {
+		name := cmp.Or(strings.TrimSpace(r.Name), fmt.Sprintf("Раунд %d", i+1))
+		for roundNames[name] {
+			name += fmt.Sprintf(" (%d)", i+1)
+		}
+		roundNames[name] = true
+		themeNames := map[string]bool{}
+		for k, t := range r.Themes {
+			topic := cmp.Or(strings.TrimSpace(t.Name), fmt.Sprintf("Тема %d", k+1))
+			for themeNames[topic] {
+				topic += fmt.Sprintf(" (%d)", k+1)
+			}
+			themeNames[topic] = true
 			for j, q := range t.Questions {
-				a := Question{Round: cmp.Or(r.Name, fmt.Sprintf("Раунд %d", i+1)), Topic: t.Name, Points: q.Price, Answer: strings.Join(q.Answers, " / ")}
+				if j > 0 && (r.Type == "final" || r.Type == "themeList") {
+					break
+				}
+				if q.Price == -1 {
+					continue
+				}
+				a := Question{Round: name, Topic: topic, Points: q.Price, Answer: strings.Join(q.Answers, " / ")}
 				if a.Points <= 0 {
 					a.Points = (j + 1) * 100
 				}
-				items := q.Atoms
-				for _, v := range q.Params {
-					if v.Name == "question" {
-						items = v.Items
-					}
-				}
-				for _, v := range items {
-					if v.Kind == "marker" {
-						break
-					}
-					if v.Kind == "" || v.Kind == "text" || v.Kind == "say" {
-						a.Text = strings.TrimSpace(a.Text + "\n" + v.Value)
-						continue
-					}
+				before := missing
+				load := func(v item) string {
 					name := filename(strings.TrimPrefix(strings.TrimSpace(v.Value), "@"))
 					kind := kinds[path.Ext(name)]
-					if kind == "" || a.Media != "" {
+					f := files[name]
+					if f == nil || kind == "" || strings.Contains(v.Value, "://") {
 						missing++
-						continue
+						return ""
 					}
-					media, e := unpack(files[name], budget)
+					if ref := refs[f]; ref != "" {
+						return ref
+					}
+					if f.UncompressedSize64 > uint64(min(budget, 256<<20)) {
+						missing++
+						return ""
+					}
+					budget -= int64(f.UncompressedSize64)
+					if kind == "text/html" {
+						content, err := unpack(f, 128<<10)
+						if err != nil {
+							missing++
+							return ""
+						}
+						if bytes.Contains(bytes.ToLower(content), []byte("<script")) {
+							interactive++
+						}
+						refs[f] = "data:text/html;base64," + base64.StdEncoding.EncodeToString(content)
+						return refs[f]
+					}
+					if assets != nil {
+						ref := "/asset/" + code + "/" + token() + path.Ext(name)
+						assets[ref] = f
+						refs[f] = ref
+						return ref
+					}
+					media, e := unpack(f, 256<<20)
 					if e != nil {
 						missing++
-						continue
+						return ""
 					}
-					budget -= int64(len(media))
-					a.Media = "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(media)
+					refs[f] = "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(media)
+					return refs[f]
 				}
+				si := &SIQuestion{Kind: cmp.Or(q.Kind, q.Legacy.Name), Final: r.Type == "final" || r.Type == "themeList", Comment: q.Comments, Wrong: strings.Join(q.Wrong, " / ")}
+				note := si.parse(&a, q.Atoms, append(q.Params, q.Legacy.Params...), load)
+				if missing > before && firstMissing == "" {
+					firstMissing = fmt.Sprintf("«%s», %d", a.Topic, a.Points)
+				}
+				if note == manualCheck {
+					manual++
+					note = ""
+				}
+				if si.First.Link != "" && a.Text == "" {
+					a.Text = "Внешнее вложение"
+				}
+				if si.Kind == "secret" || si.Kind == "secretNoQuestion" || si.Kind == "secretPublicPrice" {
+					if si.Price.Min == 0 && si.Price.Max == 0 {
+						for _, theme := range r.Themes {
+							for _, c := range theme.Questions {
+								if c.Price <= 0 {
+									continue
+								}
+								if si.Price.Min == 0 || c.Price < si.Price.Min {
+									si.Price.Min = c.Price
+								}
+								si.Price.Max = max(si.Price.Max, c.Price)
+							}
+						}
+					}
+					if si.Price.Max == 0 {
+						si.Price.Max = si.Price.Min
+					}
+					if si.Price.Step == 0 {
+						si.Price.Step = max(0, si.Price.Max-si.Price.Min)
+					}
+				}
+				if q.Script != nil {
+					note = "Пользовательский сценарий требует ручного ведения"
+				}
+				if a.Text == "" && a.Media == "" && si.First.Oral == "" && si.Kind != "secretNoQuestion" {
+					a.Text = "Материал недоступен"
+					note = "Нет доступного содержимого. Проверьте вопрос в редакторе"
+				}
+				if note != "" && len(warnings) < 10 {
+					warnings = append(warnings, fmt.Sprintf("%s %d. %s", a.Topic, a.Points, note))
+				}
+				if si.Kind == "secretNoQuestion" {
+					a.Text = "Бонус"
+					a.Answer = "Бонус"
+				}
+				if a.Answer == "" && len(si.Answers) > 0 {
+					a.Answer = cmp.Or(si.Answers[0].Text, "Смотрите ответ на экране")
+				}
+				a.SI = si
 				b.Questions = append(b.Questions, a)
 				if len(b.Questions) > 1000 {
 					return Bank{}, "", errors.New("Слишком много вопросов, максимум 1000")
@@ -224,9 +327,17 @@ func siq(data []byte) (Bank, string, error) {
 	if len(b.Questions) == 0 {
 		return b, "", invalid
 	}
-	warning := "Особые вопросы играются как обычные. Проверьте стоимость и ответы."
 	if missing > 0 {
-		warning += fmt.Sprintf(" Не удалось добавить вложений: %d. На один вопрос можно загрузить одну картинку, аудиозапись или видео.", missing)
+		warnings = append(warnings, fmt.Sprintf("Пропущено вложений: %d. Проверьте %s.", missing, firstMissing))
 	}
-	return b, warning, nil
+	if interactive > 0 {
+		warnings = append(warnings, fmt.Sprintf("HTML со скриптами: %d. Скрипты отключены, вопрос можно пропустить без баллов.", interactive))
+	}
+	if manual > 0 {
+		warnings = append(warnings, fmt.Sprintf("Ручная проверка ответов: %d.", manual))
+	}
+	if err := b.validate(); err != nil {
+		warnings = append(warnings, err.Error())
+	}
+	return b, strings.Join(warnings, " "), nil
 }

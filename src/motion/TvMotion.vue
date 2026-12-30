@@ -19,6 +19,11 @@ const strip = ref(),
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const sounds = createSounds();
 watch(
+  () => props.room.effects,
+  (v) => sounds.level(v ?? 100),
+  { immediate: true },
+);
+watch(
   () => props.muted,
   (value) => sounds.mute(value),
   { immediate: true },
@@ -130,8 +135,7 @@ function render(now) {
     }
     if (t >= active.duration) {
       const resume =
-        active.mode === "wrong" &&
-        props.room.question?.media?.startsWith("/media/audio/");
+        active.mode === "wrong" && props.room.mediaKind === "audio";
       stop();
       if (resume) sync(props.room);
       return;
@@ -147,7 +151,7 @@ function render(now) {
 }
 function sync(s, prev) {
   if (!mounted || failed) return;
-  if (reduced.matches) {
+  if (reduced.matches || s.paused) {
     stop();
     roster?.update(null, s);
     key = null;
@@ -165,6 +169,7 @@ function sync(s, prev) {
       s.round,
       s.page,
       s.questionIndex,
+      s.frame,
       s.winner,
       signal(s),
       e?.kind,

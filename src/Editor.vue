@@ -97,8 +97,9 @@ function load(e) {
   e.target.value = "";
   if (!file) return;
   run(async () => {
-    if (file.size > 128 * 1024 * 1024)
-      throw Error("Максимальный размер файла — 128 МБ");
+    const limit = /\.(siq|zip)$/i.test(file.name) ? 512 : 128;
+    if (file.size > limit * 1024 * 1024)
+      throw Error("Максимум " + limit + " МБ");
     if (/\.txt$/i.test(file.name)) {
       text.value = await file.text();
       paste.value = true;
@@ -140,14 +141,46 @@ function attach(e, q) {
   reader.readAsDataURL(file);
 }
 function download() {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(b.value, null, 2)], { type: "application/json" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = b.value.name + ".json";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  run(async () => {
+    const refs = new Set();
+    JSON.stringify(b.value, (key, value) => {
+      if (
+        typeof value === "string" &&
+        /^\/asset\/\d{4}\/[a-f0-9]{32}\.[a-z0-9]+$/.test(value)
+      )
+        refs.add(value);
+      return value;
+    });
+    const data = new Map();
+    let size = 0;
+    for (const ref of refs) {
+      const res = await fetch(ref);
+      if (!res.ok) throw Error("Не удалось получить вложение");
+      const blob = await res.blob();
+      size += blob.size;
+      if (size > 90 * 1024 * 1024)
+        throw Error("Пакет слишком велик для JSON. Сохраните исходный SIQ");
+      data.set(
+        ref,
+        await new Promise((ok, fail) => {
+          const reader = new FileReader();
+          reader.onload = () => ok(reader.result);
+          reader.onerror = fail;
+          reader.readAsDataURL(blob);
+        }),
+      );
+    }
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(b.value, (key, v) => data.get(v) ?? v, 2)], {
+        type: "application/json",
+      }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = b.value.name + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  });
 }
 function save() {
   run(async () => {
@@ -208,7 +241,10 @@ function save() {
             "
           >
             {{ i + 1 }}. {{ q.topic }} · {{ q.points }}
-            {{ !q.answer || (!q.text && !q.media) ? "⚠" : ""
+            {{
+              !q.answer || (!q.text && !q.media && !q.si?.First?.Oral)
+                ? "⚠"
+                : ""
             }}<span>{{ q.text || "Без текста" }}</span>
           </button>
           <template v-if="i === selected">
@@ -221,13 +257,23 @@ function save() {
             <label>Тема<input v-model="q.topic" /></label>
             <label>Вопрос<textarea rows="2" v-model="q.text"></textarea></label>
             <label>Ответ<input v-model="q.answer" /></label>
+            <p v-if="q.si?.More?.length || q.si?.Answers?.length">
+              Фрагментов вопроса · {{ 1 + (q.si.More?.length || 0) }}. Ответа ·
+              {{ q.si.Answers?.length || 0 }}
+            </p>
             <audio
-              v-if="q.media?.startsWith('data:audio')"
+              v-if="
+                q.media?.startsWith('data:audio') ||
+                /\.(ogg|opus|wav|m4a|flac|mp3|aac)$/.test(q.media)
+              "
               :src="q.media"
               controls
             ></audio>
             <video
-              v-else-if="q.media?.startsWith('data:video')"
+              v-else-if="
+                q.media?.startsWith('data:video') ||
+                /\.(mp4|mov|webm|m4v)$/.test(q.media)
+              "
               :src="q.media"
               controls
               playsinline
@@ -237,11 +283,10 @@ function save() {
                   'Браузер не поддерживает это видео. Попробуйте MP4 с H.264.'
               "
             ></video>
-            <img
-              v-else-if="q.media?.startsWith('data:image')"
-              :src="q.media"
-              class="preview"
-            />
+            <p v-else-if="q.media?.startsWith('data:text/html')">
+              Страница HTML
+            </p>
+            <img v-else-if="q.media" :src="q.media" class="preview" />
             <button
               v-if="q.media"
               class="plain"
@@ -255,11 +300,11 @@ function save() {
             <label class="soft file"
               ><Paperclip /> Фото, видео или аудио<input
                 type="file"
-                accept="image/png,image/jpeg,image/gif,image/webp,audio/*,video/mp4,video/webm,video/quicktime,video/x-m4v"
+                accept="image/png,image/jpeg,image/gif,image/webp,image/avif,audio/*,video/mp4,video/webm,video/quicktime,video/x-m4v"
                 :disabled="attaching"
                 @change="attach($event, q)"
             /></label>
-            <small>Одно вложение до 32 МБ. Для видео лучше MP4 (H.264).</small>
+            <small>До 32 МБ на файл</small>
             <p v-if="fileError" role="alert">{{ fileError }}</p>
             <button class="plain" @click="b.questions.splice(i, 1)">
               <Trash2 /> Удалить вопрос

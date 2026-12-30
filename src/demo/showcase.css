@@ -227,7 +227,7 @@
     font-size: 1.12em;
   }
   .showcase .logo {
-    font-size: 1.55em;
+    font-size: min(5.5vw, 1.55em);
   }
   .demo-tools {
     gap: 0.45em;

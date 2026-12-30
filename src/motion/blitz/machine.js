@@ -17,7 +17,7 @@ import { reveal, startingReels, fmt, net } from "./slots.js";
 
 // A small reflection studio follows the camera. The two softboxes and
 // warm/cool bounce give the enamel, brass and chrome different finishes.
-function finish(color, metal = 0) {
+export function finish(color, metal = 0) {
   return new T.ShaderMaterial({
     uniforms: { tint: { value: new T.Color(color) }, metal: { value: metal } },
     vertexShader: `varying vec3 n,v;

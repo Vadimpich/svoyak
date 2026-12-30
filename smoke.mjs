@@ -167,12 +167,15 @@ try {
     initialURL,
   );
   await shot(host, "host");
-  for (const selector of [".host-role", ".score-button"]) {
+  for (const [selector, background] of [
+    [".host-role", "rgba(0, 0, 0, 0)"],
+    [".score-button", "rgb(53, 39, 96)"],
+  ]) {
     const element = host.locator(selector);
     assert.equal(await element.locator("svg, .dot").count(), 0);
     assert.equal(
       await element.evaluate((el) => getComputedStyle(el).backgroundColor),
-      "rgba(0, 0, 0, 0)",
+      background,
     );
   }
   await host.getByRole("button", { name: "2 · Счёт" }).tap();
@@ -207,6 +210,32 @@ try {
     );
   }
   await shot(tv, "board");
+  await tv.getByText("Выбирает Маша", { exact: true }).waitFor();
+  await host.getByRole("button", { name: "Пауза", exact: true }).click();
+  await tv.locator(".pause-screen").waitFor();
+  await a.locator(".pause-screen").waitFor();
+  await host.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await tv.locator(".pause-screen").waitFor({ state: "detached" });
+  await host.getByLabel("Настройки игры").click();
+  await host.getByLabel("Эффекты", { exact: false }).fill("45");
+  await host.getByLabel("Медиа пакета", { exact: false }).fill("65");
+  await tv.waitForFunction(
+    () => document.querySelector("audio").volume === 0.65,
+  );
+  await host.keyboard.press("Escape");
+  assert.deepEqual(await tv.locator(".person .nickname").allTextContents(), [
+    "Маша",
+    "Коля",
+  ]);
+  assert.equal(await tv.locator(".person:has(.avatar):has(b)").count(), 2);
+  await tv.getByRole("button", { name: "Пригласить" }).press("Enter");
+  await tv.locator(".bigqr").waitFor();
+  assert.equal(
+    await tv.getByText("Войти как игрок").getAttribute("href"),
+    join,
+  );
+  await tv.keyboard.press("Escape");
+  await tv.locator(".bigqr").waitFor({ state: "hidden" });
   for (const [name, heading] of [
     ["Пульт", "Пульт ведущего"],
     ["Как играть", "Как играть"],
@@ -243,6 +272,7 @@ try {
     [a, b].map((p) => p.locator(".buzzer").dispatchEvent("pointerdown")),
   );
   await host.getByText(/Отвечает/).waitFor();
+  await tv.locator(".person.chosen").waitFor();
   await shot(host, "judge");
   const [first, second] = (await a.locator(".buzzer.active").count())
     ? [a, b]
@@ -250,6 +280,11 @@ try {
   await host.locator(".bad").click();
   await ready(second);
   assert.equal(await first.locator(".score strong").innerText(), "-100");
+  await host.getByLabel("Отменить вердикт").click();
+  await first.locator(".buzzer.active").waitFor();
+  assert.equal(await first.locator(".score strong").innerText(), "0");
+  await host.locator(".bad").click();
+  await ready(second);
   await second.locator(".buzzer").tap();
   await host.locator(".good").click();
   await tv.getByText("Оскар").waitFor();
@@ -293,7 +328,11 @@ try {
   await click(host, "100");
   await click(host, "Показать ответ без баллов");
   await click(host, "Дальше");
-  await tv.getByText("Финал").waitFor();
+  await tv.getByRole("heading", { name: "Финал", exact: true }).waitFor();
+  await tv
+    .locator(".round-curtain")
+    .getByText("Финал", { exact: true })
+    .waitFor();
   await click(host, "200");
   await click(host, "Показать ответ без баллов");
   await tv.getByText("Пять").waitFor();

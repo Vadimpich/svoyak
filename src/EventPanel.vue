@@ -4,6 +4,8 @@ import { Cherry, Gem, Citrus } from "lucide-vue-next";
 import { state as s, me, role, send } from "./session";
 import { event as e, actor, target, modes } from "./events";
 import EventResult from "./EventResult.vue";
+import Roulette from "./Roulette.vue";
+defineProps({ muted: Boolean });
 const stake = ref(Math.min(100, e.value.limit || 0));
 const opponent = ref(""),
   topic = ref("");
@@ -32,14 +34,16 @@ watch(
     const tick = () =>
       (seconds.value = Math.max(0, Math.ceil((until - Date.now()) / 1000)));
     tick();
-    timer = setInterval(tick, 250);
+    if (!s.value.paused) timer = setInterval(tick, 250);
   },
   { immediate: true },
 );
 onUnmounted(() => clearInterval(timer));
 </script>
 <template>
+  <Roulette v-if="e.kind === 'roulette'" :muted="muted" />
   <section
+    v-else
     class="event-panel center"
     :data-event="e.kind"
     :data-stage="e.stage"
