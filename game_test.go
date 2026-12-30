@@ -35,6 +35,10 @@ func TestGame(t *testing.T) {
 	if r.players[0].Streak != 0 {
 		t.Fatal("miss should end personal streak")
 	}
+	if r.phase != "retry" || r.apply("b", Command{Action: "buzz", Epoch: r.epoch}) == nil {
+		t.Fatal("must wait for the verdict")
+	}
+	r.advanceBuzz(r.buzzEnd)
 	if r.apply("a", Command{Action: "buzz", Epoch: r.epoch}) == nil {
 		t.Fatal("blocked player")
 	}

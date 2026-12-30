@@ -25,6 +25,13 @@ import {
   UserRoundPlus,
   Trophy,
   Radio,
+  Hourglass,
+  LayoutGrid,
+  LockKeyhole,
+  Mic,
+  TimerOff,
+  WifiOff,
+  Pause,
   Play,
   Monitor,
   Pencil,
@@ -47,10 +54,13 @@ import { event as special, caption } from "./events";
 import EventPanel from "./EventPanel.vue";
 import EventResult from "./EventResult.vue";
 import Board from "./Board.vue";
+import BuzzClock from "./BuzzClock.vue";
 import Host from "./Host.vue";
 import Avatar from "./Avatar.vue";
 import PhotoPicker from "./PhotoPicker.vue";
 import { vFitQuestion } from "./fitQuestion";
+import { tvPages } from "./motion/tvPages";
+const pages = tvPages(s);
 import Reactions from "./Reactions.vue";
 const TvMotion = defineAsyncComponent(() => import("./motion/TvMotion.vue"));
 const analyser = shallowRef(null);
@@ -154,7 +164,7 @@ watch(
       return;
     roundTitle.value = /^\d+$/.test(round) ? "Раунд " + round : round;
     clearTimeout(roundTimer);
-    roundTimer = setTimeout(() => (roundTitle.value = ""), 1850);
+    roundTimer = setTimeout(() => (roundTitle.value = ""), 3050);
   },
 );
 const active = computed(() => winner.value && winner.value.ID === me.value?.ID);
@@ -226,7 +236,7 @@ watch(
     } else if (
       previous &&
       q.value &&
-      s.value.phase !== "buzz" &&
+      !["buzz", "retry", "timeout"].includes(s.value.phase) &&
       (music.value || video.value || s.value.sound)
     )
       play();
@@ -238,13 +248,13 @@ watch(
   (p, old) => {
     if (!tv) return;
     if (p === "buzz" && old) beep();
-    if (p === "buzz" || p === "answer" || !q.value) {
+    if (["buzz", "retry", "timeout", "answer"].includes(p) || !q.value) {
       audio.value?.pause();
       clip.value?.pause();
       needsPlay.value = false;
     }
     if (
-      old === "buzz" &&
+      ["buzz", "retry", "timeout"].includes(old) &&
       p === "open" &&
       (music.value || video.value || s.value.sound)
     )
@@ -264,7 +274,7 @@ watch(
     if (video.value && clip.value) clip.value.src = q.value.media;
     if (music.value || s.value.sound)
       audio.value.src = s.value.sound || q.value.media;
-    if (s.value.phase !== "buzz") play();
+    if (!["buzz", "retry"].includes(s.value.phase)) play();
   },
 );
 watch(
@@ -313,26 +323,60 @@ function buzz(id = "") {
     navigator.vibrate?.(45);
   }
 }
+const showOptions = computed(
+  () =>
+    s.value.options?.length &&
+    ["reading", "open"].includes(s.value.phase) &&
+    !s.value.blocked,
+);
 const playerInfo = computed(() => {
-  if (s.value.phase === "answer")
-    return active.value ? "Верно!" : "Правильный ответ";
-  if (special.value && s.value.blocked) return "Смотрите на ТВ";
+  const { phase, topicsLeft } = s.value;
+  if (phase === "answer") return "Правильный ответ";
+  if (
+    phase === "board" &&
+    !topicsLeft &&
+    choosing.value &&
+    choosing.value.ID !== me.value?.ID
+  )
+    return "Выбирает " + choosing.value.Name;
+  if (phase === "buzz" && !active.value)
+    return "Отвечает " + winner.value?.Name;
   if (respondent.value && s.value.blocked)
     return "Отвечает " + respondent.value.Name;
-  if (s.value.blocked) return "Вы уже отвечали";
-  return {
-    lobby: "Ждём начала игры",
-    board: s.value.topicsLeft
-      ? "Финал"
-      : choosing.value?.ID === me.value?.ID
-        ? "Вы выбираете вопрос"
-        : choosing.value
-          ? "Выбирает " + choosing.value.Name
-          : "Выбираем вопрос",
-    reading: "Слушайте вопрос",
-    open: "Можно отвечать!",
-    buzz: active.value ? "Ваш ответ!" : "Отвечает " + winner.value?.Name,
-  }[s.value.phase];
+  if (showOptions.value)
+    return ready.value ? "Выберите ответ" : "Слушайте вопрос";
+});
+const buzzer = computed(() => {
+  const { phase, topicsLeft, options, blocked, paused } = s.value;
+  if (status.value !== "online") return { label: "Нет связи", icon: WifiOff };
+  if (paused) return { label: "Пауза", icon: Pause };
+  if (ready.value) return { label: "ЖМИ!", icon: Zap };
+  if (phase === "board") {
+    if (topicsLeft) return { label: "Финал", icon: Trophy };
+    return choosing.value?.ID === me.value?.ID
+      ? { label: "Выберите вопрос", icon: LayoutGrid }
+      : { label: "Ждём выбора", icon: LayoutGrid };
+  }
+  if (phase === "answer")
+    return active.value
+      ? { label: "Верно!", icon: Check }
+      : { label: "Ответ открыт", icon: Monitor };
+  if (phase === "timeout") return { label: "Время вышло", icon: TimerOff };
+  if (phase === "buzz") {
+    if (!active.value) return { label: "Занято", icon: LockKeyhole };
+    return options?.length
+      ? { label: "Ответ отправлен", icon: Check }
+      : { label: "Отвечайте!", icon: Mic };
+  }
+  if (blocked) {
+    if (special.value || respondent.value)
+      return { label: "Не ваш ход", icon: LockKeyhole };
+    return phase === "retry"
+      ? { label: "Неверно", icon: X, missed: true }
+      : { label: "Вы уже отвечали", icon: LockKeyhole };
+  }
+  if (phase === "lobby") return { label: "Ждём старта", icon: Hourglass };
+  return { label: "Готовьтесь", icon: Radio };
 });
 </script>
 <template>
@@ -491,7 +535,10 @@ const playerInfo = computed(() => {
       </div>
       <div class="status" aria-live="polite">
         <EventResult v-if="special && s.phase === 'answer'" />
-        <h2 v-else>{{ playerInfo }}</h2>
+        <h2 v-else-if="playerInfo">
+          {{ playerInfo }}
+          <BuzzClock v-if="showOptions && ready && s.buzzLeft != null" />
+        </h2>
         <p v-if="special && s.phase !== 'answer'" class="event-caption">
           {{ caption }}
         </p>
@@ -505,14 +552,7 @@ const playerInfo = computed(() => {
           }}
         </p>
       </div>
-      <div
-        v-if="
-          s.options?.length &&
-          ['reading', 'open'].includes(s.phase) &&
-          !s.blocked
-        "
-        class="answer-options"
-      >
+      <div v-if="showOptions" class="answer-options">
         <button
           v-for="option in s.options"
           :key="option"
@@ -527,7 +567,12 @@ const playerInfo = computed(() => {
         v-else
         class="buzzer"
         :disabled="!ready"
-        :class="{ active: active, ready }"
+        :class="{
+          active: active && !s.paused && status === 'online',
+          ready,
+          missed: buzzer.missed,
+        }"
+        :aria-label="buzzer.label"
         @pointerdown.prevent="buzz()"
         @click="
           (e) => {
@@ -535,11 +580,14 @@ const playerInfo = computed(() => {
           }
         "
       >
-        <Zap fill="currentColor" />{{ active ? "Вы!" : "ЖМИ!" }}
+        <component
+          :is="buzzer.icon"
+          :fill="ready ? 'currentColor' : 'none'"
+          aria-hidden="true"
+        />
+        <span aria-live="polite">{{ buzzer.label }}</span>
+        <BuzzClock v-if="ready && s.buzzLeft != null" />
       </button>
-      <p v-if="active && s.phase === 'buzz'">
-        {{ s.options?.length ? "Вариант отправлен" : "Назовите ответ вслух" }}
-      </p>
     </main>
     <template v-else>
       <main v-if="s.phase === 'lobby'" class="hero">
@@ -568,12 +616,11 @@ const playerInfo = computed(() => {
               <a :href="link" target="_blank" rel="noopener">{{
                 base.split("//")[1]
               }}</a>
+              <button class="primary host-button" @click="pair">
+                <Crown />{{ s.host ? "Пульт ведущего" : "Я ведущий" }}
+              </button>
             </div>
           </div>
-          <button class="primary host-button" @click="pair">
-            <Crown />{{ s.host ? "Ведущий подключён" : "Я ведущий"
-            }}<ArrowRight />
-          </button>
         </section>
       </main>
       <EventPanel
@@ -581,105 +628,116 @@ const playerInfo = computed(() => {
         :key="special.id"
         :muted="muted"
       />
-      <Board v-else-if="s.phase === 'board'" />
-      <main v-else-if="s.phase === 'setup'" class="center">
-        <PackagePlay />
-      </main>
-      <main
-        v-else
-        v-fit-question
-        class="question center"
-        :class="{
-          visual: video || s.mediaKind === 'image',
-        }"
-        :key="s.phase === 'answer' ? 'answer' : 'ask'"
-      >
-        <strong class="event-caption" v-if="special && s.phase !== 'answer'">{{
-          caption
-        }}</strong>
-        <div class="price">
-          {{ q.topic }} <b>{{ q.points }}</b>
-        </div>
-        <h1 v-if="s.above && q.text" :class="{ long: q.text.length > 130 }">
-          {{ q.text }}
-        </h1>
-        <a
-          v-if="s.link"
-          :href="s.link"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="soft"
-          >Открыть внешний материал</a
+      <Transition v-else :css="false" @leave="pages.leave" @enter="pages.enter">
+        <Board v-if="s.phase === 'board'" />
+        <main v-else-if="s.phase === 'setup'" class="center">
+          <PackagePlay />
+        </main>
+        <main
+          v-else
+          v-fit-question
+          class="question center"
+          :class="{
+            visual: video || s.mediaKind === 'image',
+          }"
+          :key="s.phase === 'answer' ? 'answer' : 'ask'"
         >
-        <iframe
-          v-if="s.mediaKind === 'html'"
-          sandbox=""
-          :srcdoc="documentText"
-          title="Страница из пакета"
-          class="embedded"
-        ></iframe>
-        <div v-else-if="s.images?.length" class="mosaic">
-          <img
-            v-for="(src, i) in [q.media, ...s.images]"
-            :key="i"
-            :src="src"
-            :alt="'Иллюстрация ' + (i + 1)"
-            @error="mediaProblem = true"
-          />
-        </div>
-        <video
-          v-else-if="video"
-          ref="clip"
-          playsinline
-          :muted="muted"
-          @error="mediaProblem = true"
-          aria-label="Видео к вопросу"
-        ></video>
-        <img
-          v-else-if="q.media && !music"
-          @error="mediaProblem = true"
-          :src="q.media"
-          alt="Иллюстрация к вопросу"
-        />
-        <p v-if="mediaProblem" role="alert">Браузер не смог открыть вложение</p>
-        <button
-          v-else-if="(music || video || s.sound) && needsPlay"
-          class="primary"
-          @click="play"
-        >
-          <Play />Воспроизвести
-        </button>
-        <Music2 v-else-if="music" :size="72" />
-        <h1 v-if="q.text && !s.above" :class="{ long: q.text.length > 130 }">
-          {{ q.text }}
-        </h1>
-        <p v-if="s.options?.length">{{ s.options.join(" · ") }}</p>
-        <template v-if="s.phase === 'answer'">
-          <small>Правильный ответ</small>
-          <h1>{{ q.answer }}</h1>
-          <EventResult v-if="special" />
-          <PackagePlay v-else-if="s.stakes" />
-          <div v-else-if="winner" class="signal">
-            {{ winner.Name }} +{{ q.points }}
+          <strong
+            class="event-caption"
+            v-if="special && s.phase !== 'answer'"
+            >{{ caption }}</strong
+          >
+          <div class="price">
+            {{ q.topic }} <b>{{ q.points }}</b>
           </div>
-        </template>
-        <PackagePlay v-else-if="['collect', 'judge'].includes(s.phase)" />
-        <div v-else class="signal" :class="{ live: s.phase === 'open' }">
-          <Radio v-if="s.phase === 'open'" />{{
-            winner
-              ? "Отвечает " + winner.Name
-              : respondent
-                ? "Отвечает " + respondent.Name
-                : s.phase === "open"
-                  ? "Можно отвечать!"
-                  : video
-                    ? "Смотрите видео"
-                    : q.media && !music
-                      ? "Рассмотрите изображение"
-                      : "Слушайте вопрос"
-          }}
-        </div>
-      </main>
+          <h1 v-if="s.above && q.text" :class="{ long: q.text.length > 130 }">
+            {{ q.text }}
+          </h1>
+          <a
+            v-if="s.link"
+            :href="s.link"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="soft"
+            >Открыть внешний материал</a
+          >
+          <iframe
+            v-if="s.mediaKind === 'html'"
+            sandbox=""
+            :srcdoc="documentText"
+            title="Страница из пакета"
+            class="embedded"
+          ></iframe>
+          <div v-else-if="s.images?.length" class="mosaic">
+            <img
+              v-for="(src, i) in [q.media, ...s.images]"
+              :key="i"
+              :src="src"
+              :alt="'Иллюстрация ' + (i + 1)"
+              @error="mediaProblem = true"
+            />
+          </div>
+          <video
+            v-else-if="video"
+            ref="clip"
+            playsinline
+            :muted="muted"
+            @error="mediaProblem = true"
+            aria-label="Видео к вопросу"
+          ></video>
+          <img
+            v-else-if="q.media && !music"
+            @error="mediaProblem = true"
+            :src="q.media"
+            alt="Иллюстрация к вопросу"
+          />
+          <p v-if="mediaProblem" role="alert">
+            Браузер не смог открыть вложение
+          </p>
+          <button
+            v-else-if="(music || video || s.sound) && needsPlay"
+            class="primary"
+            @click="play"
+          >
+            <Play />Воспроизвести
+          </button>
+          <Music2 v-else-if="music" :size="72" />
+          <h1 v-if="q.text && !s.above" :class="{ long: q.text.length > 130 }">
+            {{ q.text }}
+          </h1>
+          <p v-if="s.options?.length">{{ s.options.join(" · ") }}</p>
+          <template v-if="s.phase === 'answer'">
+            <small>Правильный ответ</small>
+            <h1>{{ q.answer }}</h1>
+            <EventResult v-if="special" />
+            <PackagePlay v-else-if="s.stakes" />
+            <div v-else-if="winner" class="signal">
+              {{ winner.Name }} +{{ q.points }}
+            </div>
+          </template>
+          <PackagePlay v-else-if="['collect', 'judge'].includes(s.phase)" />
+          <div v-else-if="s.phase === 'retry'" class="signal miss">Неверно</div>
+          <div v-else-if="s.phase === 'timeout'" class="signal">
+            Время вышло
+          </div>
+          <div v-else class="signal" :class="{ live: s.phase === 'open' }">
+            <Radio v-if="s.phase === 'open'" />{{
+              winner
+                ? "Отвечает " + winner.Name
+                : respondent
+                  ? "Отвечает " + respondent.Name
+                  : s.phase === "open"
+                    ? "Можно отвечать!"
+                    : video
+                      ? "Смотрите видео"
+                      : q.media && !music
+                        ? "Рассмотрите изображение"
+                        : "Слушайте вопрос"
+            }}
+            <BuzzClock v-if="s.phase === 'open'" />
+          </div>
+        </main>
+      </Transition>
       <footer :class="{ crowd: s.players.length > 6 }">
         <div
           v-if="s.phase === 'lobby' || !s.players.length"

@@ -46,7 +46,7 @@ type Room struct {
 	choice                         string
 	chooser                        string
 	effects, media                 int
-	pausedAt, frameEnd             time.Time
+	pausedAt, frameEnd, buzzEnd    time.Time
 	undo                           []byte
 	transferID, transferKey        string
 	transferUntil                  time.Time
@@ -162,6 +162,9 @@ func (r *Room) apply(role string, c Command) error {
 	if phase != r.phase || current != r.current || frame != r.frame || c.Action == "replay" {
 		r.startFrameTimer()
 	}
+	if phase != r.phase {
+		r.startBuzzTimer(time.Now())
+	}
 	return nil
 }
 func (r *Room) execute(role string, c Command) error {
@@ -169,7 +172,7 @@ func (r *Room) execute(role string, c Command) error {
 	if c.Action == "bid" || c.Action == "reply" || c.Action == "raise" {
 		return r.packageAction(role, c)
 	}
-	if c.Action == "frame" && role == "host" && r.current >= 0 && (r.phase == "answer" || r.phase == "reading" || r.phase == "open") {
+	if c.Action == "frame" && role == "host" && r.current >= 0 && (r.phase == "answer" || r.phase == "reading" || r.phase == "open" || r.phase == "timeout") {
 		if c.Index < 0 || c.Index >= len(r.bank.Questions[r.current].frames(r.phase == "answer")) {
 			return invalid
 		}
@@ -207,7 +210,7 @@ func (r *Room) execute(role string, c Command) error {
 		if r.play != nil && r.play.Target != "" && r.play.Target != role {
 			return invalid
 		}
-		if r.phase != "open" || r.player(role) == nil || r.blocked[role] {
+		if r.phase != "open" || r.player(role) == nil || r.blocked[role] || (!r.buzzEnd.IsZero() && !time.Now().Before(r.buzzEnd)) {
 			return invalid
 		}
 		if r.event != nil && r.event.Kind == bomb {
@@ -285,7 +288,7 @@ func (r *Room) execute(role string, c Command) error {
 		}
 		r.pickSI(c.Index)
 	case "open":
-		if r.phase != "reading" {
+		if r.phase != "reading" && r.phase != "timeout" {
 			return invalid
 		}
 		r.phase = "open"
@@ -333,7 +336,7 @@ func (r *Room) execute(role string, c Command) error {
 			p.Score -= points
 			r.blocked[p.ID] = true
 			r.winner = ""
-			r.phase = "open"
+			r.phase = "retry"
 		}
 	case "show":
 		if r.current < 0 || r.phase == "answer" {
@@ -559,6 +562,14 @@ func (r *Room) view(role string) map[string]any {
 		r.questionView(role, v)
 	}
 	v["paused"] = !r.pausedAt.IsZero()
+	if r.phase == "open" && !r.buzzEnd.IsZero() {
+		now := time.Now()
+		if !r.pausedAt.IsZero() {
+			now = r.pausedAt
+		}
+		v["buzzLeft"] = max(0, r.buzzEnd.Sub(now).Milliseconds())
+		v["buzzLimit"] = buzzWindow.Milliseconds()
+	}
 	v["effects"], v["mediaLevel"] = r.effects, r.media
 	if !r.pausedAt.IsZero() {
 		if r.play != nil && r.phase == "collect" && !r.play.Deadline.IsZero() {

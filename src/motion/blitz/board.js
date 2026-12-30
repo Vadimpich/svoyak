@@ -28,7 +28,7 @@ function tile(label, value, active, used = false) {
       );
       type(
         c,
-        used ? "·" : String(value),
+        used ? "" : String(value),
         w / 2,
         h / 2,
         Math.min(42, h * 0.55),

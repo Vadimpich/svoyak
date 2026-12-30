@@ -374,6 +374,20 @@ func (r *Room) scheduleEvent() {
 	if !r.pausedAt.IsZero() {
 		return
 	}
+	if deadline := r.buzzEnd; !deadline.IsZero() && (r.frameEnd.IsZero() || !r.frameEnd.Before(deadline)) {
+		r.eventTimer = time.AfterFunc(time.Until(deadline), func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if !r.pausedAt.IsZero() || !r.buzzEnd.Equal(deadline) {
+				return
+			}
+			r.advanceBuzz(time.Now())
+			r.scheduleEvent()
+			r.checkpoint()
+			r.broadcast()
+		})
+		return
+	}
 	if deadline := r.frameEnd; !deadline.IsZero() && (r.play == nil || r.play.Deadline.IsZero() || r.phase != "collect") && (r.event == nil || r.event.expires.IsZero() || deadline.Before(r.event.expires)) {
 		r.eventTimer = time.AfterFunc(time.Until(deadline), func() {
 			mu.Lock()

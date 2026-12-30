@@ -49,7 +49,11 @@ const shot = async (p, n) => {
     await Promise.all(
       document
         .getAnimations()
-        .filter((a) => a.effect.getComputedTiming().endTime !== Infinity)
+        .filter(
+          (a) =>
+            a.effect.getComputedTiming().endTime !== Infinity &&
+            !a.effect.target.closest(".answer-frame"),
+        )
         .map((a) => a.finished.catch(() => {})),
     );
   });
@@ -197,6 +201,7 @@ try {
       const title = document.createRange();
       title.selectNodeContents(el.querySelector("h2"));
       const { left, right } = title.getBoundingClientRect();
+      if (el.closest(".tv")) return (left + right - innerWidth) / 2;
       const cards = [...el.querySelectorAll(".topic button")].map((card) =>
         card.getBoundingClientRect(),
       );
@@ -206,7 +211,9 @@ try {
     });
     assert.ok(
       Math.abs(offset) < 1,
-      "Заголовок раунда смещён от центра карточек",
+      page === tv
+        ? "Раунд должен быть по центру ТВ"
+        : "Раунд должен быть по центру карточек ведущего",
     );
   }
   await shot(tv, "board");
@@ -277,6 +284,8 @@ try {
   const [first, second] = (await a.locator(".buzzer.active").count())
     ? [a, b]
     : [b, a];
+  await second.getByRole("button", { name: "Занято" }).waitFor();
+  assert.equal(await second.locator(".buzzer").isEnabled(), false);
   await host.locator(".bad").click();
   await ready(second);
   assert.equal(await first.locator(".score strong").innerText(), "-100");

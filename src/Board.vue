@@ -69,13 +69,15 @@ const range = computed(() => {
           v-for="(tile, j) in tiles"
           :key="tile.Index"
           :disabled="tile.Used || role !== 'host'"
+          :data-tile="tile.Index"
+          :aria-label="tile.Used ? 'Вопрос сыгран' : undefined"
           :class="{ used: tile.Used }"
           :style="{ '--i': Math.min(i + j, 10) }"
           @click="send('pick', { index: tile.Index })"
         >
           {{
             tile.Used
-              ? "·"
+              ? ""
               : s.topicsLeft
                 ? s.topicsLeft > 1
                   ? "Убрать"

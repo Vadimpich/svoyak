@@ -106,7 +106,7 @@ export function reactions(scene, players) {
     repaint(title, (c, w, h) =>
       type(
         c,
-        broken ? "Серия прервана!" : right ? "Верно!" : "Мимо!",
+        broken ? "Серия прервана!" : right ? "Верно!" : "Неверно!",
         w / 2,
         73,
         broken ? 67 : 81,

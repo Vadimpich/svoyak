@@ -25,7 +25,7 @@ type eventState struct {
 }
 type turnState struct {
 	Choice                        string
-	At, FrameEnd                  time.Time
+	At, FrameEnd, BuzzEnd         time.Time
 	Phase, Round, Winner, Chooser string
 	Current, Page, Frame          int
 	Used                          map[int]bool
@@ -48,6 +48,7 @@ func (r *Room) snapshot() []byte {
 	s := r.series
 	v := turnState{At: at, FrameEnd: r.frameEnd, Phase: r.phase, Round: r.round, Winner: r.winner, Chooser: r.chooser, Current: r.current, Page: r.page, Frame: r.frame, Used: r.used, Blocked: r.blocked, Scores: map[string][2]int{}, Play: r.play, Ordinary: s.ordinary, Slots: s.slots, Turns: s.turns, Seen: s.seen, Last: s.last, LastTarget: s.lastTarget}
 	v.Choice = r.choice
+	v.BuzzEnd = r.buzzEnd
 	for _, p := range r.players {
 		v.Scores[p.ID] = [2]int{p.Score, p.Streak}
 	}
@@ -66,6 +67,7 @@ func (r *Room) restoreTurn(data []byte, now time.Time) error {
 		return errors.New("повреждён ход")
 	}
 	r.choice = v.Choice
+	r.buzzEnd = v.BuzzEnd
 	r.round, r.phase, r.winner, r.chooser = v.Round, v.Phase, v.Winner, v.Chooser
 	r.current, r.page, r.frame, r.frameEnd = v.Current, v.Page, v.Frame, v.FrameEnd
 	r.used, r.blocked, r.play, r.mediaKey = v.Used, v.Blocked, v.Play, token()
@@ -80,6 +82,9 @@ func (r *Room) restoreTurn(data []byte, now time.Time) error {
 		}
 	}
 	r.shiftTimers(now.Sub(v.At))
+	if r.buzzEnd.IsZero() && r.phase == "open" {
+		r.startBuzzTimer(now)
+	}
 	return nil
 }
 

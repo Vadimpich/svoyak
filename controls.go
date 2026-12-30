@@ -80,6 +80,7 @@ func (r *Room) shiftTimers(d time.Duration) {
 		}
 	}
 	shift(&r.frameEnd)
+	shift(&r.buzzEnd)
 	if r.event != nil {
 		shift(&r.event.expires)
 	}
@@ -94,6 +95,34 @@ func (r *Room) togglePause(now time.Time) {
 	}
 	r.shiftTimers(now.Sub(r.pausedAt))
 	r.pausedAt = time.Time{}
+}
+
+const buzzWindow = 10 * time.Second
+const wrongDisplay = 2800 * time.Millisecond
+
+// Special questions and party events have their own rules and timers.
+func (r *Room) startBuzzTimer(now time.Time) {
+	r.buzzEnd = time.Time{}
+	if r.event != nil || r.play != nil {
+		return
+	}
+	switch r.phase {
+	case "retry":
+		r.buzzEnd = now.Add(wrongDisplay)
+	case "open":
+		r.buzzEnd = now.Add(buzzWindow)
+	}
+}
+
+func (r *Room) advanceBuzz(now time.Time) {
+	if r.phase == "retry" {
+		r.phase = "open"
+	} else {
+		r.phase = "timeout"
+	}
+	r.epoch++
+	r.startBuzzTimer(now)
+	r.startFrameTimer()
 }
 
 func (r *Room) startFrameTimer() {

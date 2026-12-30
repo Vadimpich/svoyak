@@ -79,14 +79,10 @@ function layout() {
   const mode = active.mode;
   // Keep the native audio prompt, play button and live event receipts below the scene.
   if (["cat", "music"].includes(mode))
-    bottom = root.querySelector("main,section").offsetTop;
-  const crop = modes[mode]
-    ? 0.65
-    : mode === "final"
-      ? 0.94
-      : mode === "question"
-        ? 0.9
-        : 0.78;
+    bottom = root.querySelector(
+      ":scope > :is(main,section):not([inert])",
+    ).offsetTop;
+  const crop = modes[mode] ? 0.65 : mode === "final" ? 0.94 : 0.78;
   const width = Math.max(
     16,
     Math.min(root.clientWidth * 0.96, ((bottom - top) * 16) / 9 / crop),
@@ -128,20 +124,24 @@ function render(now) {
     if (!active) return;
     const t = Math.max(0, (now - start) / 1000);
     if (active.duration) {
-      const blend = Math.min(1, Math.max(0, (active.duration - t) / 0.26));
+      const fadeIn = active.enter ? t / 0.38 : 1;
+      const fadeOut =
+        (active.duration - t) / Math.min(0.78, active.duration / 2);
+      const blend = Math.min(1, Math.max(0, Math.min(fadeIn, fadeOut)));
       const opacity = blend * blend * (3 - 2 * blend);
       frame.value.style.opacity = String(opacity);
-      root.style.setProperty("--native-opacity", String(1 - opacity));
+      const reveal =
+        active.reaction && active.mode !== "buzz" && fadeIn < 1
+          ? 0
+          : 1 - opacity;
+      root.style.setProperty("--native-opacity", String(reveal));
     }
     if (t >= active.duration) {
-      const resume =
-        active.mode === "wrong" && props.room.mediaKind === "audio";
       stop();
-      if (resume) sync(props.room);
       return;
     }
     if (modes[active.mode]) special.render();
-    else blitz.render(t);
+    else blitz.render(active.reaction ? t * 0.72 : t);
     if (active.mode !== "cat" && ["offer", "choice"].includes(active.stage))
       seconds.value = Math.max(0, Math.ceil(20 - t));
     raf = requestAnimationFrame(render);
@@ -189,11 +189,9 @@ function sync(s, prev) {
     if (active?.mode === "music" && next.mode === "music") return;
     const useEvents = !!modes[next.mode];
     const continuous =
-      active &&
-      !modes[active.mode] &&
-      !useEvents &&
-      active.mode !== next.mode &&
-      next.mode !== "question";
+      active && !modes[active.mode] && !useEvents && active.mode !== next.mode;
+    next.reaction = ["buzz", "correct", "wrong"].includes(next.mode);
+    next.enter = !continuous && (next.reaction || next.mode === "final");
     cancelAnimationFrame(raf);
     sounds.stop();
     seconds.value = null;
@@ -231,7 +229,7 @@ function sync(s, prev) {
       );
       const streaks = players.map((p) => p.Streak || 0);
       const milestone = next.mode === "correct" && streaks[player] >= 2;
-      if (milestone) next.duration = 2.3;
+      if (milestone) next.duration = 3.4;
       blitz.cue(
         next.mode,
         {
@@ -344,12 +342,24 @@ onBeforeUnmount(() => {
 .tv[data-motion] > .tv-motion {
   display: block;
 }
-.tv[data-motion] > :is(main, section) {
+.tv[data-motion] > :is(main, section):not([inert]) {
   opacity: var(--native-opacity, 0) !important;
   pointer-events: none;
   animation: none;
 }
-.tv:is([data-motion="cat"], [data-motion="music"]) > :is(main, section) {
+.tv[data-motion="music"] > .tv-motion {
+  animation: vinyl-arrive 0.75s ease-out backwards;
+}
+@keyframes vinyl-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.tv:is([data-motion="cat"], [data-motion="music"])
+  > :is(main, section):not([inert]) {
   opacity: 1 !important;
   pointer-events: auto;
   flex: 0 0 auto;
@@ -368,17 +378,7 @@ onBeforeUnmount(() => {
 .tv[data-motion="music"] .question h1 {
   font-size: min(2.1vw, 4vh);
 }
-.tv[data-motion="intro"] > .board {
-  opacity: 1 !important;
-}
-.tv[data-motion="intro"] > .board .grid {
-  opacity: var(--native-opacity, 0);
-}
-.tv[data-motion="intro"] .round-heading,
-.tv[data-motion="intro"] .paging {
-  z-index: 1;
-}
-.tv[data-media] > .question {
+.tv[data-media] > .question:not([inert]) {
   position: absolute;
   margin: 0;
   padding: 0;

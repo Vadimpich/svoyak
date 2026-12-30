@@ -29,6 +29,7 @@ import {
   Smartphone,
 } from "lucide-vue-next";
 import PackCheck from "./PackCheck.vue";
+import BuzzClock from "./BuzzClock.vue";
 import Avatar from "./Avatar.vue";
 import { event as special, respondent, modes, caption } from "./events";
 import EventLauncher from "./EventLauncher.vue";
@@ -131,7 +132,7 @@ function keys(e) {
   if (e.code === "Space" && !e.target.closest("button,a")) {
     if (hasNext.value && ["answer", "reading"].includes(phase))
       action = "frame";
-    else if (phase === "reading") action = "open";
+    else if (phase === "reading" || phase === "timeout") action = "open";
     else if (phase === "answer") action = "next";
   }
   if (action) {
@@ -368,7 +369,7 @@ function adjust(id, sign) {
         <button
           v-if="
             (s.sound || ['audio', 'video'].includes(s.mediaKind)) &&
-            ['reading', 'open', 'answer'].includes(s.phase)
+            ['reading', 'open', 'timeout', 'answer'].includes(s.phase)
           "
           class="soft"
           @click="send('replay')"
@@ -388,7 +389,10 @@ function adjust(id, sign) {
           :src="q.media"
           class="preview"
         />
-        <div v-if="s.frames > 1 && s.phase !== 'buzz'" class="actions">
+        <div
+          v-if="s.frames > 1 && !['buzz', 'retry'].includes(s.phase)"
+          class="actions"
+        >
           <button
             class="soft"
             :disabled="!s.frame"
@@ -415,11 +419,13 @@ function adjust(id, sign) {
           :key="s.phase"
         />
         <button
-          v-if="s.phase === 'reading'"
+          v-if="s.phase === 'reading' || s.phase === 'timeout'"
           class="primary"
           @click="send('open')"
         >
-          Разрешить отвечать
+          {{
+            s.phase === "timeout" ? "Дать ещё 10 секунд" : "Разрешить отвечать"
+          }}
         </button>
         <div v-if="s.demo && s.phase === 'open'" class="stack">
           <button
@@ -438,7 +444,12 @@ function adjust(id, sign) {
         >
           {{ special.kind === "bomb" ? "Взорвать бомбу" : "Нет ответа" }}
         </button>
-        <p v-else-if="s.phase === 'open'">Ждём нажатия игроков…</p>
+        <p v-else-if="s.phase === 'open'">
+          Ждём нажатия <BuzzClock v-if="s.buzzLeft != null" />
+        </p>
+        <p v-else-if="s.phase === 'retry'">
+          Неверно. Ход переходит к остальным
+        </p>
         <template v-if="s.phase === 'buzz'"
           ><h2>
             Отвечает {{ winner.Name }}{{ s.choice ? " · " + s.choice : "" }}

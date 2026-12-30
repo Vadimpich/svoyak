@@ -19,6 +19,50 @@ func actOn(t *testing.T, r *Room, role, action string, extra ...Command) {
 		t.Fatalf("%s/%s in %s: %v", role, action, r.phase, err)
 	}
 }
+func TestBuzzTimer(t *testing.T) {
+	r := newRoom("4321")
+	id, _, _ := r.join("Аня")
+	actOn(t, r, "host", "start")
+	actOn(t, r, "host", "pick")
+	actOn(t, r, "host", "open")
+	if left := r.view("tv")["buzzLeft"].(int64); left < 9500 || left > 10000 {
+		t.Fatal(left)
+	}
+	end := r.buzzEnd
+	r.togglePause(end.Add(-4 * time.Second))
+	if r.view(id)["buzzLeft"] != int64(4000) {
+		t.Fatal("pause did not freeze timer")
+	}
+	restored := newRoom("1234")
+	now := time.Now()
+	if err := restored.restoreTurn(r.snapshot(), now); err != nil || restored.buzzEnd.Sub(now) != 4*time.Second {
+		t.Fatal("missing deadline after restore", err)
+	}
+	r.togglePause(end)
+	if r.buzzEnd.Sub(end) != 4*time.Second {
+		t.Fatal("wrong deadline after resume")
+	}
+	r.buzzEnd = time.Now().Add(-time.Millisecond)
+	if r.apply(id, Command{Action: "buzz", Epoch: r.epoch}) == nil {
+		t.Fatal("late press accepted before timer callback")
+	}
+	r.advanceBuzz(time.Now())
+	if r.phase != "timeout" || !r.buzzEnd.IsZero() || r.view("tv")["question"].(Question).Answer != "" {
+		t.Fatal("timeout should close input without revealing the answer")
+	}
+	actOn(t, r, "host", "open")
+	actOn(t, r, id, "buzz")
+	if !r.buzzEnd.IsZero() {
+		t.Fatal("deadline still active during spoken answer")
+	}
+	actOn(t, r, "host", "wrong")
+	start := r.buzzEnd
+	r.advanceBuzz(start)
+	if r.phase != "open" || r.buzzEnd.Sub(start) != 10*time.Second {
+		t.Fatal("retry must get a full window")
+	}
+}
+
 func TestVerdictAndChooser(t *testing.T) {
 	r := newRoom("4321")
 	a, _, _ := r.join("Аня")
